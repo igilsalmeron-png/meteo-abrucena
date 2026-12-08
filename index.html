@@ -55,7 +55,7 @@ h1{font-size:clamp(26px,5vw,40px);line-height:1.05;margin:0;font-weight:800}
     <button class="tab" role="tab" id="t-directo" aria-selected="true" type="button">Directo</button>
     <button class="tab" role="tab" id="t-semana" aria-selected="false" type="button">Última semana</button>
   </div>
-  <div class="demo" id="demo">Mostrando datos de ejemplo inventados. Pulsa «Ajustes» y pega tu clave de Weather Underground para ver los datos reales.</div>
+  <div class="demo" id="demo">Mostrando datos de ejemplo inventados. Pulsa «Ajustes» y «Guardar» para volver a los datos reales.</div>
   <div class="err" id="err"></div>
 </header>
 
@@ -132,13 +132,17 @@ input,select{width:100%;min-height:44px;font-size:16px;padding:8px 10px;border-r
 <dialog id="dlg">
   <form id="frm" method="dialog">
     <h2>Ajustes</h2>
-    <p class="help">Clave de la API de Weather Underground. La consigues gratis como propietario de las estaciones en <a href="https://www.wunderground.com/member/api-keys" target="_blank" rel="noopener">wunderground.com/member/api-keys</a> (inicia sesión y pulsa «Generate»). Se guarda solo en este navegador.</p>
+    <label for="fSrc">De dónde salen los datos</label>
+    <select id="fSrc"><option value="ametse">AMETSE Red MeteoSE (sin clave, cada 15 min)</option><option value="wu">Weather Underground (con clave, al minuto)</option></select>
+    <div id="fWu">
+    <p class="help">Clave de la API de Weather Underground. La genera el titular de la cuenta de las estaciones en <a href="https://www.wunderground.com/member/api-keys" target="_blank" rel="noopener">wunderground.com/member/api-keys</a> («Generate New Key»). Se guarda solo en este navegador.</p>
     <label for="fKey">Clave API</label>
     <input id="fKey" autocomplete="off" spellcheck="false" placeholder="32 caracteres">
-    <div id="fSt"></div>
     <label for="fEv">Actualizar el directo cada</label>
     <select id="fEv"><option value="1">1 minuto</option><option value="2">2 minutos</option><option value="5">5 minutos</option><option value="10">10 minutos</option></select>
     <p class="help">La clave gratuita admite 1.500 consultas al día; con 2 minutos y la app abierta se gastan unas 90 por hora.</p>
+    </div>
+    <div id="fSt"></div>
     <div class="dacts">
       <button class="btn" type="button" id="fDemo">Ver ejemplo</button>
       <button class="btn" type="button" id="fCancel">Cancelar</button>
@@ -151,7 +155,8 @@ input,select{width:100%;min-height:44px;font-size:16px;padding:8px 10px;border-r
 {
 const LS='abrucena-meteo-v1';
 const COL=['var(--s0)','var(--s1)','var(--s2)'];
-let cfg={key:'',every:2,st:[{id:'IABRUC5',n:'Plaza de Andalucía'},{id:'IABRUC12',n:'La Vega · Ermita V. del Carmen'},{id:'IABRUC13',n:'Aula de Naturaleza Paredes'}]};
+const DATA_URL='https://raw.githubusercontent.com/igilsalmeron-png/meteo-abrucena/datos/data.json';
+let cfg={src:'ametse',key:'',every:2,st:[{id:'IABRUC5',n:'Plaza de Andalucía'},{id:'IABRUC12',n:'La Vega · Ermita V. del Carmen'},{id:'IABRUC13',n:'Aula de Naturaleza Paredes'}]};
 try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s)cfg={...cfg,...s}}catch(e){}
 const S={cur:[],hr:[[],[],[]],day:[[],[],[]],demo:false,off:new Set(),tLive:0,tWeek:0,tab:'directo',hoverT:null,charts:{}};
 const $=id=>document.getElementById(id);
@@ -174,8 +179,38 @@ async function get(p,id){
   return r.json();
 }
 function showErr(m){const e=$('err');e.textContent=m||'';e.style.display=m?'block':'none'}
+const amet=()=>cfg.src!=='wu';
+const ready=()=>!S.demo&&(amet()||cfg.key);
+function dewp(T,H){if(!num(T)||!num(H)||H<=0)return null;const g=Math.log(H/100)+17.62*T/(243.12+T);return 243.12*g/(17.62-g)}
+const avg=a=>{a=a.filter(num);return a.length?a.reduce((s,x)=>s+x,0)/a.length:null};
+const mx=a=>{a=a.filter(num);return a.length?Math.max(...a):null};
+const mn=a=>{a=a.filter(num);return a.length?Math.min(...a):null};
+function vdir(a){a=a.filter(num);if(!a.length)return null;let x=0,y=0;a.forEach(d=>{x+=Math.sin(d*Math.PI/180);y+=Math.cos(d*Math.PI/180)});return (Math.atan2(x,y)*180/Math.PI+360)%360}
+function group(rows,key){const g=new Map();rows.forEach(r=>{const k=key(r);if(!g.has(k))g.set(k,[]);g.get(k).push(r)});return g}
+async function loadAmetse(){
+  setStatus('Actualizando…');
+  let j;
+  try{
+    const r=await fetch(DATA_URL+'?t='+Math.floor(Date.now()/60000),{cache:'no-store'});
+    if(r.status===404)throw new Error('Aún no hay datos copiados de AMETSE. La primera copia tarda unos minutos: vuelve a probar en un rato.');
+    if(!r.ok)throw new Error('No se pudieron leer los datos ('+r.status+')');
+    j=await r.json();
+  }catch(e){showErr(e.message==='Failed to fetch'?'No se pudo conectar (¿sin internet?)':e.message);setStatus(' ');return}
+  showErr('');S.copied=(j.updated||0)*1000;
+  cfg.st.forEach((s,i)=>{
+    const rows=(j.stations?.[s.id]?.rows||[]).map(a=>({t:a[0]*1000,temp:a[1],hum:a[2],wind:a[3],gust:a[4],dir:a[5],pres:a[6],rain:a[7],rate:a[8]})).filter(r=>num(r.temp)||num(r.hum));
+    rows.forEach(r=>r.dew=dewp(r.temp,r.hum));
+    const L=rows[rows.length-1];
+    S.cur[i]=L?{epoch:L.t/1000,humidity:L.hum,winddir:L.dir,metric:{temp:L.temp,dewpt:L.dew,windSpeed:L.wind,windGust:L.gust,pressure:L.pres,precipRate:L.rate,precipTotal:L.rain}}:{off:1};
+    S.hr[i]=[...group(rows,r=>Math.floor(r.t/36e5)).entries()].map(([h,a])=>({epoch:h*3600+1800,humidityAvg:avg(a.map(r=>r.hum)),winddirAvg:vdir(a.map(r=>r.dir)),
+      metric:{tempAvg:avg(a.map(r=>r.temp)),tempHigh:mx(a.map(r=>r.temp)),tempLow:mn(a.map(r=>r.temp)),dewptAvg:avg(a.map(r=>r.dew)),windspeedAvg:avg(a.map(r=>r.wind)),windgustHigh:mx(a.map(r=>r.gust)),pressureMax:avg(a.map(r=>r.pres)),precipRate:mx(a.map(r=>r.rate)),precipTotal:a[a.length-1].rain}}));
+    S.day[i]=[...group(rows,r=>ymd(new Date(r.t))).entries()].map(([d,a])=>({obsTimeLocal:d+' 23:59',humidityAvg:avg(a.map(r=>r.hum)),metric:{tempHigh:mx(a.map(r=>r.temp)),tempLow:mn(a.map(r=>r.temp)),precipTotal:mx(a.map(r=>r.rain)),windgustHigh:mx(a.map(r=>r.gust))}}));
+  });
+  S.tLive=S.tWeek=Date.now();renderLive();if(S.tab==='semana')renderWeek();setStatus();
+}
 async function loadLive(){
   if(S.demo){makeDemo();return}
+  if(amet()){loadAmetse();return}
   if(!cfg.key){openCfg();setStatus('Falta la clave API');return}
   setStatus('Actualizando…');
   const res=await Promise.allSettled(cfg.st.map(s=>get('observations/current',s.id)));
@@ -184,7 +219,7 @@ async function loadLive(){
   S.tLive=Date.now();renderLive();setStatus();
 }
 async function loadWeek(){
-  if(S.demo||!cfg.key)return;
+  if(S.demo||amet()||!cfg.key)return;
   const [h,d]=await Promise.all([
     Promise.allSettled(cfg.st.map(s=>get('observations/hourly/7day',s.id))),
     Promise.allSettled(cfg.st.map(s=>get('dailysummary/7day',s.id)))]);
@@ -206,7 +241,7 @@ function makeDemo(){
   S.tLive=S.tWeek=now;showErr('');renderLive();renderWeek();setStatus();
 }
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-function setStatus(t){$('status').textContent=t||(S.tLive?`Directo actualizado ${ago(S.tLive)} · se renueva cada ${cfg.every} min`:'')}
+function setStatus(t){$('status').textContent=t||(S.demo?'Datos de ejemplo':amet()?(S.copied?`Datos de AMETSE Red MeteoSE · copiados ${ago(S.copied)} · se copian cada 15 min`:''):(S.tLive?`Weather Underground · actualizado ${ago(S.tLive)} · se renueva cada ${cfg.every} min`:''))}
 
 /* ---------- directo ---------- */
 function compass(d){
@@ -236,7 +271,7 @@ function renderLive(){
       <div class="top"><div><div class="big">${fmt(m.temp)}<small>°C</small></div><div class="feel">${num(feel)?`Sensación ${fmt(feel)}°`:'&nbsp;'}</div></div>
       <div class="cmp">${compass(o.winddir)}<div class="cmpl">del ${dirTxt(o.winddir)}</div></div></div>
       ${spark(i)}
-      <div class="kv">${kv.map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('')}</div></article>`;
+      <div class="kv">${kv.filter(([k,v])=>!v.startsWith('—')).map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('')}</div></article>`;
   }).join('');
 }
 
@@ -265,7 +300,8 @@ function series(v){return S.hr.map(a=>(a||[]).map(o=>({t:o.epoch*1000,v:v.f(o)})
 function renderWeek(){
   $('leg').innerHTML=cfg.st.map((s,i)=>`<button type="button" class="chip" data-i="${i}" aria-pressed="${!S.off.has(i)}" style="--c:${COL[i]}"><i></i>${esc(s.n)}</button>`).join('');
   if(!$('charts').children.length)$('charts').innerHTML=VARS.map(v=>`<div class="ch" id="ch-${v.k}"><h3>${v.l}${v.u?` (${v.u})`:''}</h3><div class="rd" id="rd-${v.k}"></div><div class="fig" id="fg-${v.k}"><svg></svg></div></div>`).join('');
-  VARS.forEach(v=>{S.charts[v.k]={v,s:series(v)};draw(v.k)});
+  const loaded=S.demo||S.tWeek;
+  VARS.forEach(v=>{const s=series(v);S.charts[v.k]={v,s};$('ch-'+v.k).style.display=loaded&&!s.some(x=>x.length)?'none':'';draw(v.k)});
   renderDays();
 }
 function tRange(){let a=Infinity,b=-Infinity;S.hr.forEach(x=>(x||[]).forEach(o=>{const t=o.epoch*1000;if(t<a)a=t;if(t>b)b=t}));return a<b?[a,b]:[Date.now()-6048e5,Date.now()]}
@@ -332,34 +368,37 @@ gridEl.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){S.hoverT=
 const ro=new ResizeObserver(()=>VARS.forEach(v=>draw(v.k)));ro.observe(gridEl);
 
 function openCfg(){
-  $('fKey').value=cfg.key;$('fEv').value=String(cfg.every);
+  $('fKey').value=cfg.key;$('fEv').value=String(cfg.every);$('fSrc').value=amet()?'ametse':'wu';$('fWu').style.display=amet()?'none':'';
   $('fSt').innerHTML=cfg.st.map((s,i)=>`<label>Estación ${i+1}</label><div class="row"><input id="sid${i}" value="${esc(s.id)}" aria-label="Código estación ${i+1}" autocapitalize="characters"><input id="snm${i}" value="${esc(s.n)}" aria-label="Nombre estación ${i+1}"></div>`).join('');
   try{$('dlg').showModal()}catch(e){$('dlg').setAttribute('open','')}
 }
 $('bCfg').onclick=openCfg;
 $('fCancel').onclick=()=>$('dlg').close();
+$('fSrc').onchange=()=>{$('fWu').style.display=$('fSrc').value==='wu'?'':'none'};
 $('fDemo').onclick=()=>{S.demo=true;$('demo').style.display='block';$('dlg').close();makeDemo()};
 $('frm').addEventListener('submit',e=>{
   e.preventDefault();
-  cfg.key=$('fKey').value.trim();cfg.every=+$('fEv').value||2;
+  cfg.src=$('fSrc').value;cfg.key=$('fKey').value.trim();cfg.every=+$('fEv').value||2;
   cfg.st=cfg.st.map((s,i)=>({id:($(`sid${i}`).value.trim().toUpperCase()||s.id),n:($(`snm${i}`).value.trim()||s.id)}));
   try{localStorage.setItem(LS,JSON.stringify(cfg))}catch(err){}
   $('dlg').close();
-  if(cfg.key){S.demo=false;$('demo').style.display='none';S.cur=[];S.hr=[[],[],[]];S.day=[[],[],[]];$('charts').innerHTML='';renderLive();loadLive();loadWeek();if(S.tab==='semana')renderWeek()}
+  S.demo=false;$('demo').style.display='none';S.cur=[];S.hr=[[],[],[]];S.day=[[],[],[]];S.tLive=S.tWeek=0;$('charts').innerHTML='';renderLive();
+  if(ready()){loadLive();loadWeek();if(S.tab==='semana')renderWeek()}else{showErr('Falta la clave de Weather Underground.');setStatus(' ')}
 });
 
 setInterval(()=>{
   document.querySelectorAll('[data-t]').forEach(el=>{const t=+el.dataset.t;if(t)el.textContent=ago(t)});
   if(document.visibilityState!=='visible')return;
-  if(!S.demo&&cfg.key&&Date.now()-S.tLive>cfg.every*6e4)loadLive();
-  if(!S.demo&&cfg.key&&Date.now()-S.tWeek>36e5)loadWeek();
+  const every=amet()?3:cfg.every;
+  if(ready()&&Date.now()-S.tLive>every*6e4)loadLive();
+  if(ready()&&!amet()&&Date.now()-S.tWeek>36e5)loadWeek();
   setStatus();
 },30000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&cfg.key&&!S.demo&&Date.now()-S.tLive>cfg.every*6e4)loadLive()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ready()&&Date.now()-S.tLive>(amet()?3:cfg.every)*6e4)loadLive()});
 
 renderLive();
 tab(location.hash==='#semana'?'semana':'directo');
-if(cfg.key){loadLive();loadWeek()}else{S.demo=true;$('demo').style.display='block';makeDemo()}
+if(ready()){loadLive();loadWeek()}else{showErr('Falta la clave de Weather Underground: pulsa «Ajustes».');setStatus(' ')}
 }
 </script>
 </body>

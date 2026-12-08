@@ -1,0 +1,48 @@
+name: Copiar datos de AMETSE
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/copiar_ametse.py"
+      - ".github/workflows/copiar-ametse.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: copiar-ametse
+  cancel-in-progress: false
+
+jobs:
+  copiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Recuperar los datos ya copiados
+        run: |
+          if git fetch --depth 1 origin datos; then
+            git show origin/datos:data.json > previo.json || echo '{}' > previo.json
+          else
+            echo '{}' > previo.json
+          fi
+
+      - name: Copiar lecturas nuevas
+        run: |
+          mkdir -p salida
+          python3 scripts/copiar_ametse.py previo.json salida/data.json
+
+      - name: Publicar en la rama datos
+        run: |
+          cd salida
+          git init -q -b datos
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add data.json
+          git commit -q -m "Datos $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" datos
