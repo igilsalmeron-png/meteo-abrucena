@@ -55,7 +55,7 @@ h1{font-size:clamp(26px,5vw,40px);line-height:1.05;margin:0;font-weight:800}
     <button class="tab" role="tab" id="t-directo" aria-selected="true" type="button">Directo</button>
     <button class="tab" role="tab" id="t-semana" aria-selected="false" type="button">Última semana</button>
   </div>
-  <div class="demo" id="demo">Mostrando datos de ejemplo inventados. Pulsa «Ajustes» y «Guardar» para volver a los datos reales.</div>
+  <div class="demo" id="demo">Mostrando datos de ejemplo inventados. Para ver los datos reales, pulsa «Ajustes» y pega la clave de Weather Underground.</div>
   <div class="err" id="err"></div>
 </header>
 
@@ -133,7 +133,7 @@ input,select{width:100%;min-height:44px;font-size:16px;padding:8px 10px;border-r
   <form id="frm" method="dialog">
     <h2>Ajustes</h2>
     <label for="fSrc">De dónde salen los datos</label>
-    <select id="fSrc"><option value="ametse">AMETSE Red MeteoSE (sin clave, cada 15 min)</option><option value="wu">Weather Underground (con clave, al minuto)</option></select>
+    <select id="fSrc"><option value="wu">Weather Underground (con clave)</option><option value="ametse">AMETSE Red MeteoSE (pendiente de permiso)</option></select>
     <div id="fWu">
     <p class="help">Clave de la API de Weather Underground. La genera el titular de la cuenta de las estaciones en <a href="https://www.wunderground.com/member/api-keys" target="_blank" rel="noopener">wunderground.com/member/api-keys</a> («Generate New Key»). Se guarda solo en este navegador.</p>
     <label for="fKey">Clave API</label>
@@ -156,7 +156,7 @@ input,select{width:100%;min-height:44px;font-size:16px;padding:8px 10px;border-r
 const LS='abrucena-meteo-v1';
 const COL=['var(--s0)','var(--s1)','var(--s2)'];
 const DATA_URL='https://raw.githubusercontent.com/igilsalmeron-png/meteo-abrucena/datos/data.json';
-let cfg={src:'ametse',key:'',every:2,st:[{id:'IABRUC5',n:'Plaza de Andalucía'},{id:'IABRUC12',n:'La Vega · Ermita V. del Carmen'},{id:'IABRUC13',n:'Aula de Naturaleza Paredes'}]};
+let cfg={src:'wu',key:'',every:2,st:[{id:'IABRUC5',n:'Plaza de Andalucía'},{id:'IABRUC12',n:'La Vega · Ermita V. del Carmen'},{id:'IABRUC13',n:'Aula de Naturaleza Paredes'}]};
 try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s)cfg={...cfg,...s}}catch(e){}
 const S={cur:[],hr:[[],[],[]],day:[[],[],[]],demo:false,off:new Set(),tLive:0,tWeek:0,tab:'directo',hoverT:null,charts:{}};
 const $=id=>document.getElementById(id);
@@ -398,7 +398,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 renderLive();
 tab(location.hash==='#semana'?'semana':'directo');
-if(ready()){loadLive();loadWeek()}else{showErr('Falta la clave de Weather Underground: pulsa «Ajustes».');setStatus(' ')}
+if(ready()){loadLive();loadWeek()}else{S.demo=true;$('demo').style.display='block';makeDemo()}
 }
 </script>
 </body>
