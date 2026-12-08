@@ -27,10 +27,15 @@ MAPA = [
 ]
 
 
+LOG = []
+
+
 def bajar(url):
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read().decode("utf-8", "replace")
+        html = r.read().decode("utf-8", "replace")
+        LOG.append({"url": url, "status": r.status, "bytes": len(html), "charts": html.count("new Chart(")})
+        return html
 
 
 def lista(txt):
@@ -86,13 +91,17 @@ def main(previo, salida):
                     urls.append(BASE.format(eid=eid, dia=dia.strftime("%d-%m-%Y"), cd=""))
         for u in urls:
             try:
-                filas.update(leer(bajar(u)))
+                nuevas = leer(bajar(u))
+                LOG[-1]["filas"] = len(nuevas)
+                filas.update(nuevas)
             except Exception as e:  # una página fallida no para el resto
+                LOG.append({"url": u, "error": str(e)[:200]})
                 print(f"Aviso {eid}: {u}: {e}", file=sys.stderr)
             time.sleep(1)
         filas = [r for t, r in sorted(filas.items()) if t > ahora - GUARDAR and t <= ahora + 600]
         res["stations"][eid] = {"rows": filas}
         print(f"{eid}: {len(filas)} lecturas")
+    res["log"] = LOG[-30:]
     with open(salida, "w", encoding="utf-8") as f:
         json.dump(res, f, separators=(",", ":"))
 
