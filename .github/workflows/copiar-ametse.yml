@@ -1,14 +1,11 @@
 name: Copiar datos de AMETSE
 
+# Copia programada desactivada: AMETSE responde 403 a las descargas automáticas.
+# Para reactivarla (si AMETSE lo autoriza), vuelve a añadir:
+#   schedule:
+#     - cron: "*/15 * * * *"
 on:
-  schedule:
-    - cron: "*/15 * * * *"
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "scripts/copiar_ametse.py"
-      - ".github/workflows/copiar-ametse.yml"
 
 permissions:
   contents: write
