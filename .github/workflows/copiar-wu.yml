@@ -1,0 +1,52 @@
+name: Copiar datos de Weather Underground
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/copiar_wu.py"
+      - ".github/workflows/copiar-wu.yml"
+      - "ACTIVAR-DATOS.txt"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: copiar-wu
+  cancel-in-progress: false
+
+jobs:
+  copiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Recuperar los datos ya copiados
+        run: |
+          if git fetch --depth 1 origin datos-wu; then
+            git show origin/datos-wu:wu.json > previo.json || echo '{}' > previo.json
+          else
+            echo '{}' > previo.json
+          fi
+
+      - name: Leer las estaciones
+        env:
+          WU_API_KEY: ${{ secrets.WU_API_KEY }}
+        run: |
+          mkdir -p salida
+          python3 scripts/copiar_wu.py previo.json salida/wu.json
+
+      - name: Publicar en la rama datos-wu
+        run: |
+          [ -f salida/wu.json ] || exit 0
+          cd salida
+          git init -q -b datos-wu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add wu.json
+          git commit -q -m "Datos $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" datos-wu

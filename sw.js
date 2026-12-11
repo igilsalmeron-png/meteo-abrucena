@@ -1,5 +1,5 @@
 // Meteo Abrucena: funciona sin conexión con la última versión guardada.
-const CACHE = 'meteo-abrucena-v5';
+const CACHE = 'meteo-abrucena-v6';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-64.png', './assets/logo-ametse.jpg'];
 
 self.addEventListener('install', e => {

@@ -292,8 +292,9 @@ input,select{width:100%;min-height:46px;font-size:16px;padding:8px 12px;border-r
     <h2 id="dlgT">Ajustes</h2>
     <label for="fSrc">Datos</label>
     <select id="fSrc">
+      <option value="auto">Estaciones municipales (datos reales)</option>
       <option value="sim">Simulación (datos de ejemplo)</option>
-      <option value="wu">Weather Underground (clave API)</option>
+      <option value="wu">Weather Underground con mi propia clave</option>
       <option value="ametse">AMETSE Red MeteoSE (pendiente de permiso)</option>
     </select>
     <div id="fWu">
@@ -313,11 +314,12 @@ input,select{width:100%;min-height:46px;font-size:16px;padding:8px 12px;border-r
 
 <script>
 {
-const LS='abrucena-meteo-v2';
+const LS='abrucena-meteo-v3';
+const WU_URL='https://raw.githubusercontent.com/igilsalmeron-png/meteo-abrucena/datos-wu/wu.json';
 const DATA_URL='https://raw.githubusercontent.com/igilsalmeron-png/meteo-abrucena/datos/data.json';
 const COL=['var(--s0)','var(--s1)','var(--s2)'];
 const SHORT=['Plaza','La Vega','Paredes'];
-let cfg={src:'sim',key:'',every:2,st:[{id:'IABRUC5',n:'Plaza de Andalucía'},{id:'IABRUC12',n:'La Vega · Ermita V. del Carmen'},{id:'IABRUC13',n:'Aula de Naturaleza Paredes'}]};
+let cfg={src:'auto',key:'',every:2,st:[{id:'IABRUC5',n:'Plaza de Andalucía'},{id:'IABRUC12',n:'La Vega · Ermita V. del Carmen'},{id:'IABRUC13',n:'Aula de Naturaleza Paredes'}]};
 try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s)cfg={...cfg,...s}}catch(e){}
 const S={cur:[],hr:[[],[],[]],day:[[],[],[]],off:new Set(),tLive:0,tWeek:0,view:'ahora',sel:0,v:'temp',hoverT:null,ch:null,copied:0};
 const $=id=>document.getElementById(id);
@@ -329,7 +331,7 @@ const dirTxt=d=>num(d)?DIRS[Math.round(d/22.5)%16]:'—';
 const ago=ms=>{const m=Math.round((Date.now()-ms)/60000);return m<1?'ahora mismo':m<60?`hace ${m} min`:m<1440?`hace ${Math.floor(m/60)} h ${m%60} min`:`hace ${Math.floor(m/1440)} d`};
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const hm=d=>d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
-const sim=()=>cfg.src==='sim',amet=()=>cfg.src==='ametse',wu=()=>cfg.src==='wu';
+const sim=()=>cfg.src==='sim',amet=()=>cfg.src==='ametse',wu=()=>cfg.src==='wu',auto=()=>cfg.src==='auto';
 const ready=()=>!wu()||!!cfg.key;
 const avg=a=>{a=a.filter(num);return a.length?a.reduce((s,x)=>s+x,0)/a.length:null};
 const mx=a=>{a=a.filter(num);return a.length?Math.max(...a):null};
@@ -386,8 +388,20 @@ function simRows(i){
   }
   return out;
 }
-function loadSim(){
+function loadSim(msg){
   cfg.st.forEach((s,i)=>fromRows(i,simRows(i)));
+  S.isSim=true;S.tLive=S.tWeek=Date.now();showErr(msg||'');renderAll();
+}
+
+/* ---------- datos reales de las estaciones, copiados cada 10 min ---------- */
+async function loadAuto(){
+  let j=null;
+  try{const r=await fetch(WU_URL+'?t='+Math.floor(Date.now()/6e4),{cache:'no-store'});if(r.ok)j=await r.json()}catch(e){}
+  if(!j||!cfg.st.some(s=>j.current?.[s.id])){loadSim('Los datos reales todavía no están disponibles. Mientras tanto se muestra una simulación.');return}
+  S.isSim=false;S.copied=(j.updated||0)*1000;
+  S.cur=cfg.st.map(s=>j.current?.[s.id]||{off:1});
+  S.hr=cfg.st.map(s=>j.hourly?.[s.id]||[]);
+  S.day=cfg.st.map(s=>j.daily?.[s.id]||[]);
   S.tLive=S.tWeek=Date.now();showErr('');renderAll();
 }
 
@@ -402,7 +416,7 @@ async function get(p,id){
   if(!r.ok)throw new Error('Weather Underground respondió con error '+r.status);
   return r.json();
 }
-async function loadWuLive(){
+async function loadWuLive(){S.isSim=false;
   const res=await Promise.allSettled(cfg.st.map(s=>get('observations/current',s.id)));
   S.cur=res.map(r=>r.status==='fulfilled'?(r.value?.observations?.[0]||{off:1}):{err:r.reason.message});
   const e=res.find(r=>r.status==='rejected');showErr(e?e.reason.message:'');
@@ -423,7 +437,7 @@ async function loadAmetse(){
     if(!r.ok)throw new Error('Todavía no hay datos de AMETSE disponibles.');
     j=await r.json();
   }catch(e){showErr(e.message==='Failed to fetch'?'No se pudo conectar (¿sin internet?)':e.message);renderAll();return}
-  S.copied=(j.updated||0)*1000;
+  S.isSim=false;S.copied=(j.updated||0)*1000;
   const any=cfg.st.some(s=>(j.stations?.[s.id]?.rows||[]).length);
   showErr(any?'':'Todavía no hay datos de AMETSE disponibles: la copia automática está pendiente de su permiso.');
   cfg.st.forEach((s,i)=>fromRows(i,(j.stations?.[s.id]?.rows||[]).map(a=>({t:a[0]*1000,temp:a[1],hum:a[2],wind:a[3],gust:a[4],dir:a[5],pres:a[6],rain:a[7],rate:a[8]})).filter(r=>num(r.temp)||num(r.hum))));
@@ -435,14 +449,15 @@ async function load(week){
   if(busy)return;busy=true;$('bRef').classList.add('spin');
   try{
     if(sim())loadSim();
+    else if(auto())await loadAuto();
     else if(amet())await loadAmetse();
     else if(!cfg.key){showErr('Falta la clave de Weather Underground: entra en Ajustes.');renderAll()}
     else{await loadWuLive();if(week||Date.now()-S.tWeek>36e5)await loadWuWeek()}
   }finally{busy=false;setTimeout(()=>$('bRef').classList.remove('spin'),400)}
 }
 function setStatus(){
-  const t=sim()?'Datos de simulación · se renuevan cada minuto':amet()?(S.copied?`Red MeteoSE de AMETSE · copiados ${ago(S.copied)}`:'Red MeteoSE de AMETSE'):(S.tLive?`Weather Underground · actualizado ${ago(S.tLive)}`:'Weather Underground');
-  $('status').textContent=t;$('simB').hidden=!sim();
+  const t=S.isSim?'Datos de simulación · se renuevan cada minuto':auto()?(S.copied?`Datos reales de las estaciones · actualizados ${ago(S.copied)}`:'Datos reales de las estaciones'):amet()?(S.copied?`Red MeteoSE de AMETSE · copiados ${ago(S.copied)}`:'Red MeteoSE de AMETSE'):(S.tLive?`Weather Underground · actualizado ${ago(S.tLive)}`:'Weather Underground');
+  $('status').textContent=t;$('simB').hidden=!S.isSim;
 }
 
 /* ---------- estado del cielo, estimado con los sensores ---------- */
@@ -638,7 +653,7 @@ setInterval(()=>{
   document.querySelectorAll('[data-t]').forEach(el=>{const t=+el.dataset.t;if(t)el.textContent=ago(t)});
   setStatus();
   if(document.visibilityState!=='visible'||!ready())return;
-  const every=sim()?1:amet()?3:cfg.every;
+  const every=sim()||S.isSim?1:auto()||amet()?3:cfg.every;
   if(Date.now()-S.tLive>every*6e4)load(false);
 },30000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ready()&&Date.now()-S.tLive>6e4)load(false)});
