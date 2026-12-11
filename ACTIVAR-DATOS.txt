@@ -1,1 +1,0 @@
-Archivo para lanzar la copia de datos de Weather Underground tras guardar el secreto WU_API_KEY.

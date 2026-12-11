@@ -9,7 +9,6 @@ on:
     paths:
       - "scripts/copiar_wu.py"
       - ".github/workflows/copiar-wu.yml"
-      - "ACTIVAR-DATOS.txt"
 
 permissions:
   contents: write
