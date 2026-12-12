@@ -495,7 +495,7 @@ function skySVG(k){
 /* ---------- Ahora ---------- */
 function today(i){const k=ymd(new Date());return (S.day[i]||[]).find(o=>String(o.obsTimeLocal||'').slice(0,10)===k)}
 /* Gráfica del día en cada tarjeta: temperatura y punto de rocío, con escala y lectura al tocar */
-const DEWC='#e4672a';
+const HUMC='#e4672a';
 function dayPts(i){
   const m0=new Date();m0.setHours(0,0,0,0);
   let p=(S.td[i]||[]).filter(q=>q.t>=m0.getTime()&&num(q.temp)),lab='Hoy';
@@ -516,32 +516,33 @@ function spark(i){
   const {p,lab}=dayPts(i);
   if(p.length<2)return '';
   const mm=todayMM(i);
-  const hasDew=p.some(q=>num(q.dew));
-  return `<div class="dhead"><b>${lab}</b><span><i style="background:${COL[i]}"></i>Temperatura</span>${hasDew?`<span><i style="background:${DEWC}"></i>Punto de rocío</span>`:''}</div>
-    <div class="spark" id="sp-${i}" data-i="${i}" aria-label="Gráfica de temperatura: toca para ver cada hora"><svg></svg></div>
+  const hasHum=p.some(q=>num(q.hum));
+  return `<div class="dhead"><b>${lab}</b><span><i style="background:${COL[i]}"></i>Temperatura (°C)</span>${hasHum?`<span><i style="background:${HUMC}"></i>Humedad (%)</span>`:''}</div>
+    <div class="spark" id="sp-${i}" data-i="${i}" aria-label="Gráfica de temperatura y humedad: toca para ver cada hora"><svg></svg></div>
     ${mm?`<div class="sl"><span>Hoy · mín <b>${fmt(mm.lo)}°</b>${mm.tLo?` a las ${hm(new Date(mm.tLo))}`:''}</span><span>máx <b>${fmt(mm.hi)}°</b>${mm.tHi?` a las ${hm(new Date(mm.tHi))}`:''}</span></div>`:''}
     ${rainBlock(i)}`;
 }
 function drawSpark(i){
   const el=$('sp-'+i);if(!el)return;
   const svg=el.firstElementChild,W=el.clientWidth,H=el.clientHeight;if(!W)return;
-  const {p}=dayPts(i),hasDew=p.some(q=>num(q.dew));
-  const all=p.flatMap(q=>[q.temp,hasDew?q.dew:null]).filter(num);
-  const n=nice(Math.min(...all),Math.max(...all),4);
-  const L=36,R=8,T=8,B=22,t0=p[0].t,t1=p[p.length-1].t;
-  const sx=t=>L+(t-t0)/(t1-t0||1)*(W-L-R),sy=y=>T+(1-(y-n.lo)/(n.hi-n.lo))*(H-T-B);
+  const {p}=dayPts(i),hasHum=p.some(q=>num(q.hum));
+  const temps=p.map(q=>q.temp).filter(num);
+  const n=nice(Math.min(...temps),Math.max(...temps),4);
+  const L=36,R=hasHum?38:8,T=8,B=22,t0=p[0].t,t1=p[p.length-1].t;
+  const sx=t=>L+(t-t0)/(t1-t0||1)*(W-L-R),sy=y=>T+(1-(y-n.lo)/(n.hi-n.lo))*(H-T-B),syH=h=>T+(1-h/100)*(H-T-B);
   let g='';
-  n.t.forEach(y=>{g+=`<line x1="${L}" x2="${W-R}" y1="${sy(y).toFixed(1)}" y2="${sy(y).toFixed(1)}" stroke="#d9dcde" stroke-dasharray="4 4"/><text x="${L-6}" y="${(sy(y)+4).toFixed(1)}" text-anchor="end">${fmt(y,n.t.some(z=>z%1)?1:0)}</text>`});
+  n.t.forEach(y=>{g+=`<line x1="${L}" x2="${W-R}" y1="${sy(y).toFixed(1)}" y2="${sy(y).toFixed(1)}" stroke="#d9dcde" stroke-dasharray="4 4"/><text x="${L-6}" y="${(sy(y)+4).toFixed(1)}" text-anchor="end">${fmt(y,n.t.some(z=>z%1)?1:0)}°</text>`});
   g+=`<line x1="${L}" x2="${L}" y1="${T}" y2="${H-B}" stroke="#c4c8cb"/><line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" stroke="#c4c8cb"/>`;
+  if(hasHum){g+=`<line x1="${W-R}" x2="${W-R}" y1="${T}" y2="${H-B}" stroke="#c4c8cb"/>`;[0,25,50,75,100].forEach(h=>{g+=`<line x1="${W-R}" x2="${W-R+4}" y1="${syH(h).toFixed(1)}" y2="${syH(h).toFixed(1)}" stroke="${HUMC}"/><text x="${W-R+7}" y="${(syH(h)+4).toFixed(1)}" fill="${HUMC}" style="fill:${HUMC}">${h}%</text>`})}
   const span=(t1-t0)/36e5,step=span>16?6:span>8?3:span>4?2:1,d=new Date(t0);d.setMinutes(0,0,0);d.setHours(d.getHours()+1);
   while(d.getHours()%step)d.setHours(d.getHours()+1);
   for(;d.getTime()<=t1;d.setHours(d.getHours()+step)){const x=sx(d.getTime());if(x>L+14&&x<W-R-14)g+=`<text x="${x.toFixed(1)}" y="${H-6}" text-anchor="middle">${String(d.getHours()).padStart(2,'0')}:00</text>`}
   const dif=p.slice(1).map((q,j)=>q.t-p[j].t).sort((x,y)=>x-y),paso=dif[Math.floor(dif.length/2)]||3e5,hueco=Math.max(2.2e6,paso*2.5);
-  const path=k=>{let s='',prev=null;p.forEach(q=>{if(!num(q[k]))return;s+=(prev&&q.t-prev<hueco?'L':'M')+sx(q.t).toFixed(1)+','+sy(q[k]).toFixed(1);prev=q.t});return s};
-  if(hasDew)g+=`<path d="${path('dew')}" fill="none" stroke="${DEWC}" stroke-width="1.8" stroke-linejoin="round"/>`;
-  g+=`<path d="${path('temp')}" fill="none" stroke="${COL[i]}" stroke-width="2.4" stroke-linejoin="round"/>`;
+  const path=(k,f)=>{let s='',prev=null;p.forEach(q=>{if(!num(q[k]))return;s+=(prev&&q.t-prev<hueco?'L':'M')+sx(q.t).toFixed(1)+','+f(q[k]).toFixed(1);prev=q.t});return s};
+  if(hasHum)g+=`<path d="${path('hum',syH)}" fill="none" stroke="${HUMC}" stroke-width="1.8" stroke-linejoin="round"/>`;
+  g+=`<path d="${path('temp',sy)}" fill="none" stroke="${COL[i]}" stroke-width="2.4" stroke-linejoin="round"/>`;
   svg.innerHTML=g+'<g class="spc"></g>';
-  S.sp[i]={p,sx,sy,L,R,T,B,W,H,t0,t1,hasDew};
+  S.sp[i]={p,sx,sy,syH,L,R,T,B,W,H,t0,t1,hasHum};
   sparkCursor(i);
 }
 function sparkCursor(i){
@@ -551,11 +552,11 @@ function sparkCursor(i){
   let q=null,bd=Infinity;for(const x of c.p){const dd=Math.abs(x.t-t);if(dd<bd){bd=dd;q=x}}
   if(!q){g.innerHTML='';return}
   const x=c.sx(q.t),lines=[[null,hm(new Date(q.t))],[COL[i],`Temperatura: ${fmt(q.temp)} °C`]];
-  if(c.hasDew&&num(q.dew))lines.push([DEWC,`Punto de rocío: ${fmt(q.dew)} °C`]);
-  if(num(q.hum))lines.push(['#7a8085',`Humedad: ${fmt(q.hum,0)} %`]);
-  const bw=Math.min(c.W-c.L-4,Math.max(...lines.map(l=>l[1].length))*6.6+30),bh=lines.length*18+10;
+  if(num(q.hum))lines.push([HUMC,`Humedad: ${fmt(q.hum,0)} %`]);
+  if(num(q.dew))lines.push(['#7a8085',`Punto de rocío: ${fmt(q.dew)} °C`]);
+  const bw=Math.min(c.W-c.L-c.R-4,Math.max(...lines.map(l=>l[1].length))*6.6+30),bh=lines.length*18+10;
   let bx=x+12;if(bx+bw>c.W-c.R)bx=x-12-bw;if(bx<c.L+2)bx=c.L+2;
-  const ys=[c.sy(q.temp)];if(c.hasDew&&num(q.dew))ys.push(c.sy(q.dew));
+  const ys=[c.sy(q.temp)];if(c.hasHum&&num(q.hum))ys.push(c.syH(q.hum));
   const y0=Math.min(...ys),y1=Math.max(...ys),cubre=bx<=x+6&&x-6<=bx+bw;
   let by=c.T+2;
   if(cubre){if(c.T+2+bh<=y0-8)by=c.T+2;else if(y1+8+bh<=c.H-c.B)by=y1+8;else if(y0-c.T>c.H-c.B-y1)by=Math.max(c.T,y0-8-bh);else by=Math.min(c.H-c.B-bh,y1+8)}
@@ -563,7 +564,7 @@ function sparkCursor(i){
   lines.forEach((l,k)=>{const ty=by+20+k*18;if(l[0])h+=`<rect x="${(bx+10).toFixed(1)}" y="${(ty-10).toFixed(1)}" width="4" height="12" fill="${l[0]}"/>`;h+=`<text x="${(bx+(l[0]?20:10)).toFixed(1)}" y="${ty.toFixed(1)}" class="tt"${l[0]?'':' font-weight="700"'}>${esc(l[1])}</text>`});
   h+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${c.T}" y2="${c.H-c.B}" stroke="#8a8f93"/>`;
   h+=`<circle cx="${x.toFixed(1)}" cy="${c.sy(q.temp).toFixed(1)}" r="5" fill="${COL[i]}" stroke="#fff" stroke-width="2"/>`;
-  if(c.hasDew&&num(q.dew))h+=`<circle cx="${x.toFixed(1)}" cy="${c.sy(q.dew).toFixed(1)}" r="4.5" fill="${DEWC}" stroke="#fff" stroke-width="2"/>`;
+  if(c.hasHum&&num(q.hum))h+=`<circle cx="${x.toFixed(1)}" cy="${c.syH(q.hum).toFixed(1)}" r="4.5" fill="${HUMC}" stroke="#fff" stroke-width="2"/>`;
   g.innerHTML=h;
 }
 /* Lluvia del día por horas, en litros por metro cuadrado */
@@ -585,7 +586,7 @@ function rainBlock(i){
 function drawRain(i){
   const el=$('rn-'+i);if(!el)return;const svg=el.firstElementChild,W=el.clientWidth,H=el.clientHeight;if(!W)return;
   const {bars,p}=rainBars(i);if(!bars.length||!p.length)return;
-  const L=36,R=8,T=8,B=22,t0=p[0].t,t1=p[p.length-1].t;
+  const L=36,R=p.some(q=>num(q.hum))?38:8,T=8,B=22,t0=p[0].t,t1=p[p.length-1].t;
   const top=Math.max(1,...bars.map(b=>b.mm)),n=nice(0,top,3);
   const sx=t=>L+(Math.max(t0,Math.min(t1,t))-t0)/(t1-t0||1)*(W-L-R),sy=y=>T+(1-(y-n.lo)/(n.hi-n.lo))*(H-T-B);
   let g='';
