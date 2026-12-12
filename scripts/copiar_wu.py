@@ -2,7 +2,8 @@
 
 Uso: WU_API_KEY=... python3 copiar_wu.py datos_previos.json salida.json
 
-Cada ejecución lee el directo de las tres estaciones. El histórico horario
+Cada ejecución lee el directo y las lecturas de hoy (cada 5 minutos) de las
+tres estaciones. El histórico horario
 de 7 días y los resúmenes diarios se renuevan cada media hora, para no
 gastar consultas de más (la clave gratuita admite unas 1.500 al día).
 """
@@ -57,7 +58,8 @@ def main(previo, salida):
     semana = ahora - antes.get("weekUpdated", 0) > SEMANA_CADA
     res = {"updated": ahora, "source": "Weather Underground",
            "weekUpdated": ahora if semana else antes.get("weekUpdated", 0),
-           "current": {}, "hourly": antes.get("hourly", {}), "daily": antes.get("daily", {}), "errors": []}
+           "current": {}, "hourly": antes.get("hourly", {}), "daily": antes.get("daily", {}),
+           "today": antes.get("today", {}), "errors": []}
     for eid in ESTACIONES:
         try:
             d = pedir("observations/current", eid, key)
@@ -65,6 +67,12 @@ def main(previo, salida):
         except Exception as e:
             res["errors"].append(f"{eid} directo: {e}")
             res["current"][eid] = (antes.get("current") or {}).get(eid)
+        try:  # lecturas de hoy cada 5 minutos: [epoch, temperatura, rocío, humedad]
+            d = pedir("observations/all/1day", eid, key)
+            res["today"][eid] = [[o.get("epoch"), (o.get("metric") or {}).get("tempAvg"), (o.get("metric") or {}).get("dewptAvg"), o.get("humidityAvg")]
+                                 for o in (d or {}).get("observations", [])]
+        except Exception as e:
+            res["errors"].append(f"{eid} hoy: {e}")
         if semana:
             try:
                 d = pedir("observations/hourly/7day", eid, key)

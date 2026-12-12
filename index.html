@@ -140,7 +140,11 @@ main{padding:26px 0 calc(110px + env(safe-area-inset-bottom))}
 .big sup{font-size:.34em;font-weight:600;letter-spacing:0;vertical-align:top;position:relative;top:.3em;margin-left:2px;color:var(--c)}
 .cond{padding-bottom:8px;font-size:14px;color:var(--mute);line-height:1.35}
 .cond b{display:block;color:var(--ink);font-size:16px;font-weight:700}
-.spark{height:54px;margin:12px 0 4px;position:relative}.spark svg{position:absolute;inset:0;width:100%;height:100%}
+.dhead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:14px 0 4px;font-size:12px;color:var(--gr);font-weight:600}
+.dhead b{color:var(--ink);font-size:14px;margin-right:auto}
+.dhead span{display:inline-flex;align-items:center;gap:6px}.dhead i{width:14px;height:3px;border-radius:2px}
+.spark{height:190px;margin:0 -6px 4px -10px;position:relative;touch-action:pan-y;cursor:crosshair}.spark svg{position:absolute;inset:0;width:100%;height:100%}
+.spark text{fill:#6c7175;font-size:11px;font-family:Montserrat,system-ui,sans-serif}.spark text.tt{fill:#fff;font-size:12px}
 .sl{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mute)}
 .sl b{color:var(--ink);font-weight:700}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
@@ -322,7 +326,7 @@ const COL=['var(--s0)','var(--s1)','var(--s2)'];
 const SHORT=['Plaza','La Vega','Paredes'];
 let cfg={src:'auto',key:'',every:2,st:[{id:'IABRUC5',n:'Plaza de Andalucía'},{id:'IABRUC12',n:'La Vega · Ermita V. del Carmen'},{id:'IABRUC13',n:'Aula de Naturaleza Paredes'}]};
 try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s)cfg={...cfg,...s}}catch(e){}
-const S={cur:[],hr:[[],[],[]],day:[[],[],[]],off:new Set(),tLive:0,tWeek:0,view:'ahora',sel:0,v:'temp',hoverT:null,ch:null,copied:0};
+const S={cur:[],hr:[[],[],[]],day:[[],[],[]],td:[[],[],[]],sp:[],spT:[],off:new Set(),tLive:0,tWeek:0,view:'ahora',sel:0,v:'temp',hoverT:null,ch:null,copied:0};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>v!==null&&v!==undefined&&v!==''&&isFinite(v);
@@ -362,6 +366,7 @@ function fromRows(i,rows){
   S.cur[i]=L?{epoch:L.t/1000,humidity:L.hum,winddir:L.dir,solarRadiation:L.sol,uv:L.uv,metric:{temp:L.temp,dewpt:L.dew,windSpeed:L.wind,windGust:L.gust,pressure:L.pres,precipRate:L.rate,precipTotal:L.rain}}:{off:1};
   S.hr[i]=[...group(rows,r=>Math.floor(r.t/36e5)).entries()].map(([h,a])=>({epoch:h*3600+1800,humidityAvg:avg(a.map(r=>r.hum)),winddirAvg:vdir(a.map(r=>r.dir)),solarRadiationHigh:mx(a.map(r=>r.sol)),uvHigh:mx(a.map(r=>r.uv)),
     metric:{tempAvg:avg(a.map(r=>r.temp)),tempHigh:mx(a.map(r=>r.temp)),tempLow:mn(a.map(r=>r.temp)),dewptAvg:avg(a.map(r=>r.dew)),windspeedAvg:avg(a.map(r=>r.wind)),windgustHigh:mx(a.map(r=>r.gust)),pressureMax:avg(a.map(r=>r.pres)),precipRate:mx(a.map(r=>r.rate)),precipTotal:a[a.length-1].rain}}));
+  const m0=new Date();m0.setHours(0,0,0,0);S.td[i]=rows.filter(r=>r.t>=m0.getTime()).map(r=>({t:r.t,temp:r.temp,dew:r.dew,hum:r.hum}));
   S.day[i]=[...group(rows,r=>ymd(new Date(r.t))).entries()].map(([d,a])=>({obsTimeLocal:d+' 23:59',humidityAvg:avg(a.map(r=>r.hum)),metric:{tempHigh:mx(a.map(r=>r.temp)),tempLow:mn(a.map(r=>r.temp)),precipTotal:mx(a.map(r=>r.rain)),windgustHigh:mx(a.map(r=>r.gust))}}));
 }
 
@@ -403,6 +408,7 @@ async function loadAuto(){
   S.cur=cfg.st.map(s=>j.current?.[s.id]||{off:1});
   S.hr=cfg.st.map(s=>j.hourly?.[s.id]||[]);
   S.day=cfg.st.map(s=>j.daily?.[s.id]||[]);
+  S.td=cfg.st.map(s=>(j.today?.[s.id]||[]).map(a=>({t:a[0]*1000,temp:a[1],dew:a[2],hum:a[3]})).filter(q=>num(q.temp)));
   const tarde=Date.now()-S.copied>25*6e4;
   S.tLive=S.tWeek=Date.now();showErr(tarde?`Los últimos datos recibidos son de ${ago(S.copied)}. Se actualizarán en breve.`:'');renderAll();
 }
@@ -426,7 +432,7 @@ async function loadWuLive(){S.isSim=false;
 }
 async function loadWuWeek(){
   const [h,d]=await Promise.all([Promise.allSettled(cfg.st.map(s=>get('observations/hourly/7day',s.id))),Promise.allSettled(cfg.st.map(s=>get('dailysummary/7day',s.id)))]);
-  S.hr=h.map(r=>r.status==='fulfilled'?(r.value?.observations||[]):[]);
+  S.hr=h.map(r=>r.status==='fulfilled'?(r.value?.observations||[]):[]);S.td=[[],[],[]];
   S.day=d.map(r=>r.status==='fulfilled'?(r.value?.summaries||[]):[]);
   S.tWeek=Date.now();renderAll();
 }
@@ -485,16 +491,62 @@ function skySVG(k){
 
 /* ---------- Ahora ---------- */
 function today(i){const k=ymd(new Date());return (S.day[i]||[]).find(o=>String(o.obsTimeLocal||'').slice(0,10)===k)}
+/* Gráfica del día en cada tarjeta: temperatura y punto de rocío, con escala y lectura al tocar */
+const DEWC='#e4672a';
+function dayPts(i){
+  const m0=new Date();m0.setHours(0,0,0,0);
+  let p=(S.td[i]||[]).filter(q=>q.t>=m0.getTime()&&num(q.temp)),lab='Hoy';
+  if(p.length<12){p=(S.hr[i]||[]).filter(o=>o.epoch*1000>Date.now()-864e5&&num(o.metric?.tempAvg)).map(o=>({t:o.epoch*1000,temp:o.metric.tempAvg,dew:o.metric?.dewptAvg,hum:o.humidityAvg}));lab='Últimas 24 horas'}
+  return{p:p.sort((a,b)=>a.t-b.t),lab};
+}
 function spark(i){
-  const a=(S.hr[i]||[]).filter(o=>o.epoch*1000>Date.now()-864e5&&num(o.metric?.tempAvg));
-  if(a.length<3)return '';
-  const v=a.map(o=>o.metric.tempAvg),lo=Math.min(...v),hi=Math.max(...v),r=hi-lo||1,n=v.length-1;
-  const line=v.map((y,k)=>`${(k/n*100).toFixed(2)},${(4+(1-(y-lo)/r)*44).toFixed(2)}`).join(' ');
-  const iH=v.indexOf(hi),iL=v.indexOf(lo);
-  return `<div class="spark"><svg viewBox="0 0 100 56" preserveAspectRatio="none" aria-label="Temperatura de las últimas 24 horas">
-    <defs><linearGradient id="sg${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${COL[i]}" stop-opacity=".28"/><stop offset="1" stop-color="${COL[i]}" stop-opacity="0"/></linearGradient></defs>
-    <polygon points="0,56 ${line} 100,56" fill="url(#sg${i})"/><polyline points="${line}" fill="none" stroke="${COL[i]}" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg></div>
-    <div class="sl"><span>Últimas 24 h · mín <b>${fmt(lo)}°</b> a las ${hm(new Date(a[iL].epoch*1000))}</span><span>máx <b>${fmt(hi)}°</b> a las ${hm(new Date(a[iH].epoch*1000))}</span></div>`;
+  const {p,lab}=dayPts(i);
+  if(p.length<3)return '';
+  const v=p.map(q=>q.temp),lo=Math.min(...v),hi=Math.max(...v),qL=p[v.indexOf(lo)],qH=p[v.indexOf(hi)];
+  const hasDew=p.some(q=>num(q.dew));
+  return `<div class="dhead"><b>${lab}</b><span><i style="background:${COL[i]}"></i>Temperatura</span>${hasDew?`<span><i style="background:${DEWC}"></i>Punto de rocío</span>`:''}</div>
+    <div class="spark" id="sp-${i}" data-i="${i}" aria-label="Gráfica de temperatura: toca para ver cada hora"><svg></svg></div>
+    <div class="sl"><span>Mín <b>${fmt(lo)}°</b> a las ${hm(new Date(qL.t))}</span><span>Máx <b>${fmt(hi)}°</b> a las ${hm(new Date(qH.t))}</span></div>`;
+}
+function drawSpark(i){
+  const el=$('sp-'+i);if(!el)return;
+  const svg=el.firstElementChild,W=el.clientWidth,H=el.clientHeight;if(!W)return;
+  const {p}=dayPts(i),hasDew=p.some(q=>num(q.dew));
+  const all=p.flatMap(q=>[q.temp,hasDew?q.dew:null]).filter(num);
+  const n=nice(Math.min(...all),Math.max(...all),4);
+  const L=36,R=8,T=8,B=22,t0=p[0].t,t1=p[p.length-1].t;
+  const sx=t=>L+(t-t0)/(t1-t0||1)*(W-L-R),sy=y=>T+(1-(y-n.lo)/(n.hi-n.lo))*(H-T-B);
+  let g='';
+  n.t.forEach(y=>{g+=`<line x1="${L}" x2="${W-R}" y1="${sy(y).toFixed(1)}" y2="${sy(y).toFixed(1)}" stroke="#d9dcde" stroke-dasharray="4 4"/><text x="${L-6}" y="${(sy(y)+4).toFixed(1)}" text-anchor="end">${fmt(y,n.t.some(z=>z%1)?1:0)}</text>`});
+  g+=`<line x1="${L}" x2="${L}" y1="${T}" y2="${H-B}" stroke="#c4c8cb"/><line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" stroke="#c4c8cb"/>`;
+  const span=(t1-t0)/36e5,step=span>16?6:span>8?3:span>4?2:1,d=new Date(t0);d.setMinutes(0,0,0);d.setHours(d.getHours()+1);
+  while(d.getHours()%step)d.setHours(d.getHours()+1);
+  for(;d.getTime()<=t1;d.setHours(d.getHours()+step)){const x=sx(d.getTime());if(x>L+14&&x<W-R-14)g+=`<text x="${x.toFixed(1)}" y="${H-6}" text-anchor="middle">${String(d.getHours()).padStart(2,'0')}:00</text>`}
+  const path=k=>{let s='',prev=null;p.forEach(q=>{if(!num(q[k])){prev=null;return}s+=(prev&&q.t-prev<2.2e6?'L':'M')+sx(q.t).toFixed(1)+','+sy(q[k]).toFixed(1);prev=q.t});return s};
+  if(hasDew)g+=`<path d="${path('dew')}" fill="none" stroke="${DEWC}" stroke-width="1.8" stroke-linejoin="round"/>`;
+  g+=`<path d="${path('temp')}" fill="none" stroke="${COL[i]}" stroke-width="2.4" stroke-linejoin="round"/>`;
+  svg.innerHTML=g+'<g class="spc"></g>';
+  S.sp[i]={p,sx,sy,L,R,T,B,W,H,t0,t1,hasDew};
+  sparkCursor(i);
+}
+function sparkCursor(i){
+  const c=S.sp[i],el=$('sp-'+i);if(!c||!el)return;
+  const g=el.querySelector('.spc'),t=S.spT[i];if(!g)return;
+  if(t==null){g.innerHTML='';return}
+  let q=null,bd=Infinity;for(const x of c.p){const dd=Math.abs(x.t-t);if(dd<bd){bd=dd;q=x}}
+  if(!q){g.innerHTML='';return}
+  const x=c.sx(q.t),lines=[[null,hm(new Date(q.t))],[COL[i],`Temperatura: ${fmt(q.temp)} °C`]];
+  if(c.hasDew&&num(q.dew))lines.push([DEWC,`Punto de rocío: ${fmt(q.dew)} °C`]);
+  if(num(q.hum))lines.push(['#7a8085',`Humedad: ${fmt(q.hum,0)} %`]);
+  const bw=Math.min(c.W-c.L-4,Math.max(...lines.map(l=>l[1].length))*6.6+30),bh=lines.length*18+10;
+  let bx=x+12;if(bx+bw>c.W-c.R)bx=x-12-bw;if(bx<c.L+2)bx=c.L+2;
+  const yT=c.sy(q.temp),by=yT<c.T+bh+14?c.H-c.B-bh-4:c.T+2;
+  let h=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${c.T}" y2="${c.H-c.B}" stroke="#8a8f93"/>`;
+  h+=`<circle cx="${x.toFixed(1)}" cy="${c.sy(q.temp).toFixed(1)}" r="4.5" fill="${COL[i]}" stroke="#fff" stroke-width="2"/>`;
+  if(c.hasDew&&num(q.dew))h+=`<circle cx="${x.toFixed(1)}" cy="${c.sy(q.dew).toFixed(1)}" r="4" fill="${DEWC}" stroke="#fff" stroke-width="2"/>`;
+  h+=`<rect x="${bx.toFixed(1)}" y="${by}" width="${bw.toFixed(1)}" height="${bh}" rx="4" fill="#3d3d3d" fill-opacity=".94"/>`;
+  lines.forEach((l,k)=>{const ty=by+20+k*18;if(l[0])h+=`<rect x="${(bx+10).toFixed(1)}" y="${ty-10}" width="4" height="12" fill="${l[0]}"/>`;h+=`<text x="${(bx+(l[0]?20:10)).toFixed(1)}" y="${ty}" class="tt"${l[0]?'':' font-weight="700"'}>${esc(l[1])}</text>`});
+  g.innerHTML=h;
 }
 function tile(ic,l,v,u){return `<div class="tile"><span><svg class="i"><use href="#i-${ic}"/></svg>${l}</span><b>${v}${u?`<small>${u}</small>`:''}</b></div>`}
 function renderNow(){
@@ -510,7 +562,7 @@ function renderNow(){
     return `<article class="hero" style="--c:${COL[i]}" id="st-${i}">
       <div class="hh">${head}${skySVG(sk.k)}</div>
       <div class="now"><div class="big">${fmt(m.temp)}<sup>°C</sup></div>
-        <div class="cond"><b>${sk.t}</b>${d?`Máx ${fmt(d.metric?.tempHigh)}° · Mín ${fmt(d.metric?.tempLow)}°`:''}${num(feel)?`<br>Sensación ${fmt(feel)}°`:''}</div></div>
+        <div class="cond"><b>${sk.t}</b>${d?`Máx ${fmt(d.metric?.tempHigh)}° · Mín ${fmt(d.metric?.tempLow)}°`:''}${num(feel)&&Math.abs(feel-m.temp)>=.5?`<br>Sensación ${fmt(feel)}°`:''}</div></div>
       ${spark(i)}
       <div class="tiles">${ts.map(x=>tile(...x)).join('')}</div></article>`;
   }).join('');
@@ -520,6 +572,7 @@ function renderNow(){
   const st=sunTimes(new Date()),len=(st.set-st.rise)/6e4;
   $('sun').innerHTML=`<div><svg class="i"><use href="#i-rise"/></svg><span>Amanecer</span><b>${hm(st.rise)}</b></div><div><svg class="i"><use href="#i-set"/></svg><span>Puesta de sol</span><b>${hm(st.set)}</b></div><div><svg class="i"><use href="#i-sun"/></svg><span>Horas de luz</span><b>${Math.floor(len/60)} h ${Math.round(len%60)} min</b></div>`;
   syncPills();
+  cfg.st.forEach((s,i)=>drawSpark(i));
 }
 function syncPills(){document.querySelectorAll('#pills button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.i===S.sel))}
 $('pills').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.sel=+b.dataset.i;const c=$('car'),card=$('st-'+S.sel);if(card)c.scrollTo({left:card.offsetLeft-16,behavior:'smooth'});syncPills()});
@@ -620,6 +673,10 @@ function hov(e){const c=S.ch;if(!c||!c.sx)return;const x=e.clientX-$('fig').getB
 $('fig').addEventListener('pointermove',hov);$('fig').addEventListener('pointerdown',hov);
 $('fig').addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){S.hoverT=null;cursor()}});
 const ro=new ResizeObserver(()=>draw());ro.observe($('fig'));
+const ro2=new ResizeObserver(()=>cfg.st.forEach((s,i)=>drawSpark(i)));ro2.observe($('car'));
+function spHov(e){const el=e.target.closest('.spark');if(!el)return;const i=+el.dataset.i,c=S.sp[i];if(!c)return;const x=e.clientX-el.getBoundingClientRect().left;S.spT[i]=c.t0+(Math.max(c.L,Math.min(c.W-c.R,x))-c.L)/(c.W-c.L-c.R)*(c.t1-c.t0);sparkCursor(i)}
+$('car').addEventListener('pointermove',spHov);$('car').addEventListener('pointerdown',spHov);
+$('car').addEventListener('pointerout',e=>{const el=e.target.closest('.spark');if(el&&e.pointerType==='mouse'&&!el.contains(e.relatedTarget)){S.spT[+el.dataset.i]=null;sparkCursor(+el.dataset.i)}});
 
 /* ---------- navegación y ajustes ---------- */
 function renderAll(){setStatus();renderNow();if(S.view==='semana')renderWeek()}
