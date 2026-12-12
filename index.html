@@ -522,7 +522,8 @@ function drawSpark(i){
   const span=(t1-t0)/36e5,step=span>16?6:span>8?3:span>4?2:1,d=new Date(t0);d.setMinutes(0,0,0);d.setHours(d.getHours()+1);
   while(d.getHours()%step)d.setHours(d.getHours()+1);
   for(;d.getTime()<=t1;d.setHours(d.getHours()+step)){const x=sx(d.getTime());if(x>L+14&&x<W-R-14)g+=`<text x="${x.toFixed(1)}" y="${H-6}" text-anchor="middle">${String(d.getHours()).padStart(2,'0')}:00</text>`}
-  const path=k=>{let s='',prev=null;p.forEach(q=>{if(!num(q[k])){prev=null;return}s+=(prev&&q.t-prev<2.2e6?'L':'M')+sx(q.t).toFixed(1)+','+sy(q[k]).toFixed(1);prev=q.t});return s};
+  const dif=p.slice(1).map((q,j)=>q.t-p[j].t).sort((x,y)=>x-y),paso=dif[Math.floor(dif.length/2)]||3e5,hueco=Math.max(2.2e6,paso*2.5);
+  const path=k=>{let s='',prev=null;p.forEach(q=>{if(!num(q[k]))return;s+=(prev&&q.t-prev<hueco?'L':'M')+sx(q.t).toFixed(1)+','+sy(q[k]).toFixed(1);prev=q.t});return s};
   if(hasDew)g+=`<path d="${path('dew')}" fill="none" stroke="${DEWC}" stroke-width="1.8" stroke-linejoin="round"/>`;
   g+=`<path d="${path('temp')}" fill="none" stroke="${COL[i]}" stroke-width="2.4" stroke-linejoin="round"/>`;
   svg.innerHTML=g+'<g class="spc"></g>';
