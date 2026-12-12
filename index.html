@@ -156,6 +156,8 @@ main{padding:26px 0 calc(110px + env(safe-area-inset-bottom))}
 .tile span .i{width:15px;height:15px;color:var(--tq)}
 .tile b{display:block;font-size:17px;font-weight:700;margin-top:3px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tile b small{font-size:12px;font-weight:500;color:var(--mute);margin-left:2px}
+.tile em{display:block;font-style:normal;font-size:12px;color:var(--mute);margin-top:2px;line-height:1.3}
+.tile.wide{grid-column:span 2;background:#e9f2fb}.tile.wide span .i{color:#2f74c0}
 .off{color:var(--mute);padding:60px 0;text-align:center}
 </style>
   <h2 class="tit" id="h-ahora">Las estaciones, ahora</h2>
@@ -614,7 +616,17 @@ function rainCursor(i){
   g.innerHTML=s;
 }
 function rnHov(e,el){const i=+el.dataset.i,c=S.rn[i];if(!c)return;const x=e.clientX-el.getBoundingClientRect().left;S.rnT[i]=c.t0+(Math.max(c.L,Math.min(c.W-c.R,x))-c.L)/(c.W-c.L-c.R)*(c.t1-c.t0);rainCursor(i)}
-function tile(ic,l,v,u){return `<div class="tile"><span><svg class="i"><use href="#i-${ic}"/></svg>${l}</span><b>${v}${u?`<small>${u}</small>`:''}</b></div>`}
+/* Episodio de lluvias: suma la lluvia de los días seguidos con lluvia; termina tras un día entero seco */
+function episode(i){
+  const by={};(S.day[i]||[]).forEach(o=>{const k=String(o.obsTimeLocal||'').slice(0,10);if(k&&num(o.metric?.precipTotal))by[k]=o.metric.precipTotal});
+  const tk=ymd(new Date()),c=S.cur[i]?.metric?.precipTotal;if(num(c))by[tk]=Math.max(c,by[tk]||0);
+  const d=new Date();d.setHours(12,0,0,0);let k=ymd(d);
+  if(!(by[k]>0)){d.setDate(d.getDate()-1);k=ymd(d);if(!(by[k]>0))return{tot:0,days:0}}
+  let tot=0,days=0,start=null;
+  while(by[k]>0){tot+=by[k];days++;start=new Date(d);d.setDate(d.getDate()-1);k=ymd(d)}
+  return{tot,days,start,partial:!(k in by)};
+}
+function tile(ic,l,v,u,note){return `<div class="tile${note?' wide':''}"><span><svg class="i"><use href="#i-${ic}"/></svg>${l}</span><b>${v}${u?`<small>${u}</small>`:''}</b>${note?`<em>${note}</em>`:''}</div>`}
 function renderNow(){
   $('pills').innerHTML=cfg.st.map((s,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===S.sel}" style="--c:${COL[i]}"><i></i>${esc(SHORT[i]||s.n)}</button>`).join('');
   const keep=$('car').scrollLeft;
@@ -624,7 +636,7 @@ function renderNow(){
     const head=`<div><h2>${esc(s.n)}</h2><div class="sub"><span class="dot" style="background:${dc}"></span>${esc(s.id)} · <span data-t="${t}">${t?ago(t):'sin datos'}</span></div></div>`;
     if(o.err||o.off||!num(m.temp))return `<article class="hero" style="--c:${COL[i]}" id="st-${i}"><div class="hh">${head}</div><div class="off">${o.err?esc(o.err):o.off?'La estación no está enviando datos ahora mismo.':'Cargando…'}</div></article>`;
     const d=todayMM(i),sk=sky(o),feel=m.temp<=10&&num(m.windChill)?m.windChill:m.temp>=26&&num(m.heatIndex)?m.heatIndex:num(m.windChill)&&m.windChill<m.temp?m.windChill:num(m.heatIndex)&&m.heatIndex>m.temp?m.heatIndex:m.temp;
-    const ts=[['drop','Humedad',fmt(o.humidity,0),'%'],['dew','Rocío',fmt(m.dewpt),'°C'],['wind','Viento',fmt(m.windSpeed,0),'km/h'],['gust','Racha',fmt(m.windGust,0),'km/h'],['compass','Dirección',dirTxt(o.winddir),''],['gauge','Presión',fmt(m.pressure,0),'hPa'],['rain','Lluvia hoy',fmt(m.precipTotal),'l/m²'],['umb','Intensidad',fmt(m.precipRate),'l/m²/h'],['sun','Radiación',fmt(o.solarRadiation,0),'W/m²'],['uv','Índice UV',fmt(o.uv),'']].filter(x=>x[2]!=='—');
+    const ts=[['drop','Humedad',fmt(o.humidity,0),'%'],['dew','Rocío',fmt(m.dewpt),'°C'],['wind','Viento',fmt(m.windSpeed,0),'km/h'],['gust','Racha',fmt(m.windGust,0),'km/h'],['compass','Dirección',dirTxt(o.winddir),''],['gauge','Presión',fmt(m.pressure,0),'hPa'],['rain','Lluvia hoy',fmt(m.precipTotal),'l/m²'],(()=>{const e=episode(i);return['rain','Episodio de lluvias',fmt(e.tot),'l/m²',e.days?(e.partial?`Más de ${e.days} días seguidos con lluvia`:`${e.days} ${e.days===1?'día':'días'} · desde el ${e.start.toLocaleDateString('es-ES',{day:'numeric',month:'short'})}`):'Sin lluvia reciente']})(),['umb','Intensidad',fmt(m.precipRate),'l/m²/h'],['sun','Radiación',fmt(o.solarRadiation,0),'W/m²'],['uv','Índice UV',fmt(o.uv),'']].filter(x=>x[2]!=='—');
     return `<article class="hero" style="--c:${COL[i]}" id="st-${i}">
       <div class="hh">${head}${skySVG(sk.k)}</div>
       <div class="now"><div class="big">${fmt(m.temp)}<sup>°C</sup></div>
