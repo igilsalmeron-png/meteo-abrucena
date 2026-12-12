@@ -67,9 +67,10 @@ def main(previo, salida):
         except Exception as e:
             res["errors"].append(f"{eid} directo: {e}")
             res["current"][eid] = (antes.get("current") or {}).get(eid)
-        try:  # lecturas de hoy cada 5 minutos: [epoch, temperatura, rocío, humedad]
+        try:  # lecturas de hoy cada 5 minutos: [epoch, temperatura, rocío, humedad, lluvia acumulada, intensidad]
             d = pedir("observations/all/1day", eid, key)
-            res["today"][eid] = [[o.get("epoch"), (o.get("metric") or {}).get("tempAvg"), (o.get("metric") or {}).get("dewptAvg"), o.get("humidityAvg")]
+            res["today"][eid] = [[o.get("epoch"), (o.get("metric") or {}).get("tempAvg"), (o.get("metric") or {}).get("dewptAvg"), o.get("humidityAvg"),
+                                  (o.get("metric") or {}).get("precipTotal"), (o.get("metric") or {}).get("precipRate")]
                                  for o in (d or {}).get("observations", [])]
         except Exception as e:
             res["errors"].append(f"{eid} hoy: {e}")

@@ -144,6 +144,9 @@ main{padding:26px 0 calc(110px + env(safe-area-inset-bottom))}
 .dhead b{color:var(--ink);font-size:14px;margin-right:auto}
 .dhead span{display:inline-flex;align-items:center;gap:6px}.dhead i{width:14px;height:3px;border-radius:2px}
 .spark{height:210px;margin:0 -6px 4px -10px;position:relative;touch-action:pan-y;cursor:crosshair}.spark svg{position:absolute;inset:0;width:100%;height:100%}
+.rain{height:120px;margin:0 -6px 4px -10px;position:relative;touch-action:pan-y;cursor:crosshair}.rain svg{position:absolute;inset:0;width:100%;height:100%}
+.rain text{fill:#6c7175;font-size:11px;font-family:Montserrat,system-ui,sans-serif}.rain text.tt{fill:#fff;font-size:12px}
+.rtot{font-weight:700;color:#2f74c0}
 .spark text{fill:#6c7175;font-size:11px;font-family:Montserrat,system-ui,sans-serif}.spark text.tt{fill:#fff;font-size:12px}
 .sl{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mute)}
 .sl b{color:var(--ink);font-weight:700}
@@ -326,7 +329,7 @@ const COL=['var(--s0)','var(--s1)','var(--s2)'];
 const SHORT=['Plaza','La Vega','Paredes'];
 let cfg={src:'auto',key:'',every:2,st:[{id:'IABRUC5',n:'Plaza de Andalucía'},{id:'IABRUC12',n:'La Vega · Ermita V. del Carmen'},{id:'IABRUC13',n:'Aula de Naturaleza Paredes'}]};
 try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s)cfg={...cfg,...s}}catch(e){}
-const S={cur:[],hr:[[],[],[]],day:[[],[],[]],td:[[],[],[]],sp:[],spT:[],off:new Set(),tLive:0,tWeek:0,view:'ahora',sel:0,v:'temp',hoverT:null,ch:null,copied:0};
+const S={cur:[],hr:[[],[],[]],day:[[],[],[]],td:[[],[],[]],sp:[],spT:[],rn:[],rnT:[],off:new Set(),tLive:0,tWeek:0,view:'ahora',sel:0,v:'temp',hoverT:null,ch:null,copied:0};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>v!==null&&v!==undefined&&v!==''&&isFinite(v);
@@ -366,7 +369,7 @@ function fromRows(i,rows){
   S.cur[i]=L?{epoch:L.t/1000,humidity:L.hum,winddir:L.dir,solarRadiation:L.sol,uv:L.uv,metric:{temp:L.temp,dewpt:L.dew,windSpeed:L.wind,windGust:L.gust,pressure:L.pres,precipRate:L.rate,precipTotal:L.rain}}:{off:1};
   S.hr[i]=[...group(rows,r=>Math.floor(r.t/36e5)).entries()].map(([h,a])=>({epoch:h*3600+1800,humidityAvg:avg(a.map(r=>r.hum)),winddirAvg:vdir(a.map(r=>r.dir)),solarRadiationHigh:mx(a.map(r=>r.sol)),uvHigh:mx(a.map(r=>r.uv)),
     metric:{tempAvg:avg(a.map(r=>r.temp)),tempHigh:mx(a.map(r=>r.temp)),tempLow:mn(a.map(r=>r.temp)),dewptAvg:avg(a.map(r=>r.dew)),windspeedAvg:avg(a.map(r=>r.wind)),windgustHigh:mx(a.map(r=>r.gust)),pressureMax:avg(a.map(r=>r.pres)),precipRate:mx(a.map(r=>r.rate)),precipTotal:a[a.length-1].rain}}));
-  const m0=new Date();m0.setHours(0,0,0,0);S.td[i]=rows.filter(r=>r.t>=m0.getTime()).map(r=>({t:r.t,temp:r.temp,dew:r.dew,hum:r.hum}));
+  const m0=new Date();m0.setHours(0,0,0,0);S.td[i]=rows.filter(r=>r.t>=m0.getTime()).map(r=>({t:r.t,temp:r.temp,dew:r.dew,hum:r.hum,rain:r.rain,rate:r.rate}));
   S.day[i]=[...group(rows,r=>ymd(new Date(r.t))).entries()].map(([d,a])=>({obsTimeLocal:d+' 23:59',humidityAvg:avg(a.map(r=>r.hum)),metric:{tempHigh:mx(a.map(r=>r.temp)),tempLow:mn(a.map(r=>r.temp)),precipTotal:mx(a.map(r=>r.rain)),windgustHigh:mx(a.map(r=>r.gust))}}));
 }
 
@@ -408,7 +411,7 @@ async function loadAuto(){
   S.cur=cfg.st.map(s=>j.current?.[s.id]||{off:1});
   S.hr=cfg.st.map(s=>j.hourly?.[s.id]||[]);
   S.day=cfg.st.map(s=>j.daily?.[s.id]||[]);
-  S.td=cfg.st.map(s=>(j.today?.[s.id]||[]).map(a=>({t:a[0]*1000,temp:a[1],dew:a[2],hum:a[3]})).filter(q=>num(q.temp)));
+  S.td=cfg.st.map(s=>(j.today?.[s.id]||[]).map(a=>({t:a[0]*1000,temp:a[1],dew:a[2],hum:a[3],rain:a[4],rate:a[5]})).filter(q=>num(q.temp)));
   const tarde=Date.now()-S.copied>25*6e4;
   S.tLive=S.tWeek=Date.now();showErr(tarde?`Los últimos datos recibidos son de ${ago(S.copied)}. Se actualizarán en breve.`:'');renderAll();
 }
@@ -496,7 +499,7 @@ const DEWC='#e4672a';
 function dayPts(i){
   const m0=new Date();m0.setHours(0,0,0,0);
   let p=(S.td[i]||[]).filter(q=>q.t>=m0.getTime()&&num(q.temp)),lab='Hoy';
-  if(p.length<12){p=(S.hr[i]||[]).filter(o=>o.epoch*1000>Date.now()-864e5&&num(o.metric?.tempAvg)).map(o=>({t:o.epoch*1000,temp:o.metric.tempAvg,dew:o.metric?.dewptAvg,hum:o.humidityAvg}));lab='Últimas 24 horas'}
+  if(p.length<12){p=(S.hr[i]||[]).filter(o=>o.epoch*1000>Date.now()-864e5&&num(o.metric?.tempAvg)).map(o=>({t:o.epoch*1000,temp:o.metric.tempAvg,dew:o.metric?.dewptAvg,hum:o.humidityAvg,rain:o.metric?.precipTotal,rate:o.metric?.precipRate}));lab='Últimas 24 horas'}
   return{p:p.sort((a,b)=>a.t-b.t),lab};
 }
 function spark(i){
@@ -506,7 +509,8 @@ function spark(i){
   const hasDew=p.some(q=>num(q.dew));
   return `<div class="dhead"><b>${lab}</b><span><i style="background:${COL[i]}"></i>Temperatura</span>${hasDew?`<span><i style="background:${DEWC}"></i>Punto de rocío</span>`:''}</div>
     <div class="spark" id="sp-${i}" data-i="${i}" aria-label="Gráfica de temperatura: toca para ver cada hora"><svg></svg></div>
-    <div class="sl"><span>Mín <b>${fmt(lo)}°</b> a las ${hm(new Date(qL.t))}</span><span>Máx <b>${fmt(hi)}°</b> a las ${hm(new Date(qH.t))}</span></div>`;
+    <div class="sl"><span>Mín <b>${fmt(lo)}°</b> a las ${hm(new Date(qL.t))}</span><span>Máx <b>${fmt(hi)}°</b> a las ${hm(new Date(qH.t))}</span></div>
+    ${rainBlock(i)}`;
 }
 function drawSpark(i){
   const el=$('sp-'+i);if(!el)return;
@@ -552,6 +556,53 @@ function sparkCursor(i){
   if(c.hasDew&&num(q.dew))h+=`<circle cx="${x.toFixed(1)}" cy="${c.sy(q.dew).toFixed(1)}" r="4.5" fill="${DEWC}" stroke="#fff" stroke-width="2"/>`;
   g.innerHTML=h;
 }
+/* Lluvia del día por horas, en litros por metro cuadrado */
+const RAINC='#2f74c0';
+function rainBars(i){
+  const {p}=dayPts(i),q=p.filter(x=>num(x.rain));if(!q.length)return {bars:[],tot:null,p};
+  const by=new Map();let prev=null,acc=0,lastDay=null;
+  q.forEach(x=>{const d=new Date(x.t),day=ymd(d);if(day!==lastDay){prev=0;lastDay=day}
+    const inc=x.rain>=prev?x.rain-prev:x.rain;prev=x.rain;acc+=inc;
+    const h=new Date(x.t);h.setMinutes(0,0,0);const k=h.getTime();by.set(k,{t:k,mm:(by.get(k)?.mm||0)+inc,acc})});
+  const bars=[...by.values()].sort((a,b)=>a.t-b.t);
+  return {bars,tot:acc,p};
+}
+function rainBlock(i){
+  const {bars,tot}=rainBars(i);if(!bars.length)return '';
+  return `<div class="dhead"><b>Lluvia por horas</b><span>${tot>0?`Total: <span class="rtot">${fmt(tot)} l/m²</span>`:'Sin lluvia'}</span></div>
+    <div class="rain" id="rn-${i}" data-i="${i}" aria-label="Lluvia por horas en litros por metro cuadrado: toca para ver cada hora"><svg></svg></div>`;
+}
+function drawRain(i){
+  const el=$('rn-'+i);if(!el)return;const svg=el.firstElementChild,W=el.clientWidth,H=el.clientHeight;if(!W)return;
+  const {bars,p}=rainBars(i);if(!bars.length||!p.length)return;
+  const L=36,R=8,T=8,B=22,t0=p[0].t,t1=p[p.length-1].t;
+  const top=Math.max(1,...bars.map(b=>b.mm)),n=nice(0,top,3);
+  const sx=t=>L+(Math.max(t0,Math.min(t1,t))-t0)/(t1-t0||1)*(W-L-R),sy=y=>T+(1-(y-n.lo)/(n.hi-n.lo))*(H-T-B);
+  let g='';
+  n.t.forEach(y=>{g+=`<line x1="${L}" x2="${W-R}" y1="${sy(y).toFixed(1)}" y2="${sy(y).toFixed(1)}" stroke="#d9dcde" stroke-dasharray="4 4"/><text x="${L-6}" y="${(sy(y)+4).toFixed(1)}" text-anchor="end">${fmt(y,n.t.some(z=>z%1)?1:0)}</text>`});
+  g+=`<line x1="${L}" x2="${L}" y1="${T}" y2="${H-B}" stroke="#c4c8cb"/><line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" stroke="#c4c8cb"/>`;
+  const span=(t1-t0)/36e5,step=span>16?6:span>8?3:span>4?2:1,d=new Date(t0);d.setMinutes(0,0,0);d.setHours(d.getHours()+1);
+  while(d.getHours()%step)d.setHours(d.getHours()+1);
+  for(;d.getTime()<=t1;d.setHours(d.getHours()+step)){const x=sx(d.getTime());if(x>L+14&&x<W-R-14)g+=`<text x="${x.toFixed(1)}" y="${H-6}" text-anchor="middle">${String(d.getHours()).padStart(2,'0')}:00</text>`}
+  bars.forEach(b=>{if(!(b.mm>0))return;const x0=sx(b.t)+1,x1=sx(b.t+36e5)-1;if(x1<=x0)return;g+=`<rect x="${x0.toFixed(1)}" y="${sy(b.mm).toFixed(1)}" width="${(x1-x0).toFixed(1)}" height="${(sy(0)-sy(b.mm)).toFixed(1)}" fill="${RAINC}" rx="1.5"/>`});
+  if(!bars.some(b=>b.mm>0))g+=`<text x="${((L+W-R)/2).toFixed(1)}" y="${((T+H-B)/2+4).toFixed(1)}" text-anchor="middle">Sin lluvia en este periodo</text>`;
+  svg.innerHTML=g+'<g class="spc"></g>';
+  S.rn[i]={bars,sx,sy,L,R,T,B,W,H,t0,t1};
+  rainCursor(i);
+}
+function rainCursor(i){
+  const c=S.rn[i],el=$('rn-'+i);if(!c||!el)return;const g=el.querySelector('.spc'),t=S.rnT[i];if(!g)return;
+  if(t==null){g.innerHTML='';return}
+  const h=new Date(t);h.setMinutes(0,0,0);const b=c.bars.find(x=>x.t===h.getTime());if(!b){g.innerHTML='';return}
+  const fin=new Date(b.t+36e5),lines=[[null,`${hm(new Date(b.t))} – ${hm(fin)}`],[RAINC,`Lluvia: ${fmt(b.mm)} l/m²`],['#7a8085',`Acumulada: ${fmt(b.acc)} l/m²`]];
+  const xm=(c.sx(b.t)+c.sx(b.t+36e5))/2,bw=Math.min(c.W-c.L-4,Math.max(...lines.map(l=>l[1].length))*6.6+30),bh=lines.length*18+10;
+  let bx=xm+12;if(bx+bw>c.W-c.R)bx=xm-12-bw;if(bx<c.L+2)bx=c.L+2;
+  let s=`<rect x="${(c.sx(b.t)).toFixed(1)}" y="${c.T}" width="${(c.sx(b.t+36e5)-c.sx(b.t)).toFixed(1)}" height="${c.H-c.T-c.B}" fill="${RAINC}" fill-opacity=".12"/>`;
+  s+=`<rect x="${bx.toFixed(1)}" y="${c.T}" width="${bw.toFixed(1)}" height="${bh}" rx="4" fill="#3d3d3d" fill-opacity=".9"/>`;
+  lines.forEach((l,k)=>{const ty=c.T+20+k*18;if(l[0])s+=`<rect x="${(bx+10).toFixed(1)}" y="${ty-10}" width="4" height="12" fill="${l[0]}"/>`;s+=`<text x="${(bx+(l[0]?20:10)).toFixed(1)}" y="${ty}" class="tt"${l[0]?'':' font-weight="700"'}>${esc(l[1])}</text>`});
+  g.innerHTML=s;
+}
+function rnHov(e,el){const i=+el.dataset.i,c=S.rn[i];if(!c)return;const x=e.clientX-el.getBoundingClientRect().left;S.rnT[i]=c.t0+(Math.max(c.L,Math.min(c.W-c.R,x))-c.L)/(c.W-c.L-c.R)*(c.t1-c.t0);rainCursor(i)}
 function tile(ic,l,v,u){return `<div class="tile"><span><svg class="i"><use href="#i-${ic}"/></svg>${l}</span><b>${v}${u?`<small>${u}</small>`:''}</b></div>`}
 function renderNow(){
   $('pills').innerHTML=cfg.st.map((s,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===S.sel}" style="--c:${COL[i]}"><i></i>${esc(SHORT[i]||s.n)}</button>`).join('');
@@ -561,22 +612,22 @@ function renderNow(){
     const dc=age<15?'var(--ok)':age<90?'var(--warn)':'var(--bad)';
     const head=`<div><h2>${esc(s.n)}</h2><div class="sub"><span class="dot" style="background:${dc}"></span>${esc(s.id)} · <span data-t="${t}">${t?ago(t):'sin datos'}</span></div></div>`;
     if(o.err||o.off||!num(m.temp))return `<article class="hero" style="--c:${COL[i]}" id="st-${i}"><div class="hh">${head}</div><div class="off">${o.err?esc(o.err):o.off?'La estación no está enviando datos ahora mismo.':'Cargando…'}</div></article>`;
-    const d=today(i),sk=sky(o),feel=m.temp<10?m.windChill:m.temp>26?m.heatIndex:null;
-    const ts=[['drop','Humedad',fmt(o.humidity,0),'%'],['dew','Rocío',fmt(m.dewpt),'°C'],['wind','Viento',fmt(m.windSpeed,0),'km/h'],['gust','Racha',fmt(m.windGust,0),'km/h'],['compass','Dirección',dirTxt(o.winddir),''],['gauge','Presión',fmt(m.pressure,0),'hPa'],['rain','Lluvia hoy',fmt(m.precipTotal),'mm'],['umb','Intensidad',fmt(m.precipRate),'mm/h'],['sun','Radiación',fmt(o.solarRadiation,0),'W/m²'],['uv','Índice UV',fmt(o.uv),'']].filter(x=>x[2]!=='—');
+    const d=today(i),sk=sky(o),feel=m.temp<=10&&num(m.windChill)?m.windChill:m.temp>=26&&num(m.heatIndex)?m.heatIndex:num(m.windChill)&&m.windChill<m.temp?m.windChill:num(m.heatIndex)&&m.heatIndex>m.temp?m.heatIndex:m.temp;
+    const ts=[['drop','Humedad',fmt(o.humidity,0),'%'],['dew','Rocío',fmt(m.dewpt),'°C'],['wind','Viento',fmt(m.windSpeed,0),'km/h'],['gust','Racha',fmt(m.windGust,0),'km/h'],['compass','Dirección',dirTxt(o.winddir),''],['gauge','Presión',fmt(m.pressure,0),'hPa'],['rain','Lluvia hoy',fmt(m.precipTotal),'l/m²'],['umb','Intensidad',fmt(m.precipRate),'l/m²/h'],['sun','Radiación',fmt(o.solarRadiation,0),'W/m²'],['uv','Índice UV',fmt(o.uv),'']].filter(x=>x[2]!=='—');
     return `<article class="hero" style="--c:${COL[i]}" id="st-${i}">
       <div class="hh">${head}${skySVG(sk.k)}</div>
       <div class="now"><div class="big">${fmt(m.temp)}<sup>°C</sup></div>
-        <div class="cond"><b>${sk.t}</b>${d?`Máx ${fmt(d.metric?.tempHigh)}° · Mín ${fmt(d.metric?.tempLow)}°`:''}${num(feel)&&Math.abs(feel-m.temp)>=.5?`<br>Sensación ${fmt(feel)}°`:''}</div></div>
+        <div class="cond"><b>${sk.t}</b>${[d?`Máx ${fmt(d.metric?.tempHigh)}° · Mín ${fmt(d.metric?.tempLow)}°`:'',`Sensación térmica ${fmt(feel)}°`].filter(Boolean).join('<br>')}</div></div>
       ${spark(i)}
       <div class="tiles">${ts.map(x=>tile(...x)).join('')}</div></article>`;
   }).join('');
   $('car').scrollLeft=keep;
-  const rows=cfg.st.map((s,i)=>{const o=S.cur[i]||{},m=o.metric||{};return `<tr style="--c:${COL[i]}"><td><i></i>${esc(SHORT[i]||s.n)}</td><td><b>${fmt(m.temp)}°</b></td><td>${fmt(o.humidity,0)} %</td><td>${fmt(m.windSpeed,0)}<span class="xs"> km/h</span></td><td>${fmt(m.precipTotal)} mm</td></tr>`}).join('');
+  const rows=cfg.st.map((s,i)=>{const o=S.cur[i]||{},m=o.metric||{};return `<tr style="--c:${COL[i]}"><td><i></i>${esc(SHORT[i]||s.n)}</td><td><b>${fmt(m.temp)}°</b></td><td>${fmt(o.humidity,0)} %</td><td>${fmt(m.windSpeed,0)}<span class="xs"> km/h</span></td><td>${fmt(m.precipTotal)} l/m²</td></tr>`}).join('');
   $('cmp').innerHTML=`<thead><tr><th>Estación</th><th>Temp.</th><th>Hum.</th><th>Viento</th><th>Lluvia</th></tr></thead><tbody>${rows}</tbody>`;
   const st=sunTimes(new Date()),len=(st.set-st.rise)/6e4;
   $('sun').innerHTML=`<div><svg class="i"><use href="#i-rise"/></svg><span>Amanecer</span><b>${hm(st.rise)}</b></div><div><svg class="i"><use href="#i-set"/></svg><span>Puesta de sol</span><b>${hm(st.set)}</b></div><div><svg class="i"><use href="#i-sun"/></svg><span>Horas de luz</span><b>${Math.floor(len/60)} h ${Math.round(len%60)} min</b></div>`;
   syncPills();
-  cfg.st.forEach((s,i)=>drawSpark(i));
+  cfg.st.forEach((s,i)=>{drawSpark(i);drawRain(i)});
 }
 function syncPills(){document.querySelectorAll('#pills button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.i===S.sel))}
 $('pills').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.sel=+b.dataset.i;const c=$('car'),card=$('st-'+S.sel);if(card)c.scrollTo({left:card.offsetLeft-16,behavior:'smooth'});syncPills()});
@@ -585,13 +636,13 @@ $('car').addEventListener('scroll',()=>{const c=$('car'),w=c.firstElementChild?.
 /* ---------- Semana ---------- */
 const VARS=[
   {k:'temp',l:'Temperatura',ic:'sun',u:'°C',f:o=>o.metric?.tempAvg},
-  {k:'rain',l:'Lluvia',ic:'rain',u:'mm',f:o=>o.metric?.precipTotal,z:1,acc:1},
+  {k:'rain',l:'Lluvia',ic:'rain',u:'l/m²',f:o=>o.metric?.precipTotal,z:1,acc:1},
   {k:'hum',l:'Humedad',ic:'drop',u:'%',d:0,f:o=>o.humidityAvg,z:1},
   {k:'wind',l:'Viento',ic:'wind',u:'km/h',f:o=>o.metric?.windspeedAvg,z:1},
   {k:'gust',l:'Rachas',ic:'gust',u:'km/h',f:o=>o.metric?.windgustHigh,z:1},
   {k:'pres',l:'Presión',ic:'gauge',u:'hPa',f:o=>o.metric?.pressureMax},
   {k:'dew',l:'Punto de rocío',ic:'dew',u:'°C',f:o=>o.metric?.dewptAvg},
-  {k:'rate',l:'Intensidad',ic:'umb',u:'mm/h',f:o=>o.metric?.precipRate,z:1},
+  {k:'rate',l:'Intensidad',ic:'umb',u:'l/m²/h',f:o=>o.metric?.precipRate,z:1},
   {k:'sol',l:'Radiación',ic:'sun',u:'W/m²',d:0,f:o=>o.solarRadiationHigh,z:1},
   {k:'uv',l:'Índice UV',ic:'uv',u:'',f:o=>o.uvHigh,z:1},
   {k:'dir',l:'Dirección',ic:'compass',u:'',d:0,f:o=>o.winddirAvg,z:1,dots:1}];
@@ -669,7 +720,7 @@ function renderDays(){
     return `<div class="day"><h3>${k===tk?'Hoy, '+lab:lab[0].toUpperCase()+lab.slice(1)}</h3>`+cfg.st.map((s,i)=>{const o=by[k][i],m=o?.metric||{};
       if(!o||!num(m.tempHigh))return `<div class="dr" style="--c:${COL[i]}"><span><i></i>${esc(SHORT[i]||s.n)}</span><span class="lo">—</span><span></span><span></span><span></span></div>`;
       const a=(m.tempLow-lo)/sp*100,b=(m.tempHigh-lo)/sp*100;
-      return `<div class="dr" style="--c:${COL[i]}"><span><i></i>${esc(SHORT[i]||s.n)}</span><span class="lo">${fmt(m.tempLow)}°</span><span class="rng"><i style="left:${a.toFixed(1)}%;width:${Math.max(2,b-a).toFixed(1)}%"></i></span><span class="hi">${fmt(m.tempHigh)}°</span><span class="rn">${num(m.precipTotal)&&m.precipTotal>0?fmt(m.precipTotal)+' mm':'—'}</span></div>`}).join('')+'</div>'}).join('');
+      return `<div class="dr" style="--c:${COL[i]}"><span><i></i>${esc(SHORT[i]||s.n)}</span><span class="lo">${fmt(m.tempLow)}°</span><span class="rng"><i style="left:${a.toFixed(1)}%;width:${Math.max(2,b-a).toFixed(1)}%"></i></span><span class="hi">${fmt(m.tempHigh)}°</span><span class="rn">${num(m.precipTotal)&&m.precipTotal>0?fmt(m.precipTotal)+' l/m²':'—'}</span></div>`}).join('')+'</div>'}).join('');
 }
 $('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;S.v=b.dataset.k;S.hoverT=null;renderWeek()});
 $('leg').addEventListener('click',e=>{const b=e.target.closest('.lg');if(!b)return;const i=+b.dataset.i;S.off.has(i)?S.off.delete(i):S.off.add(i);renderWeek()});
@@ -677,8 +728,8 @@ function hov(e){const c=S.ch;if(!c||!c.sx)return;const x=e.clientX-$('fig').getB
 $('fig').addEventListener('pointermove',hov);$('fig').addEventListener('pointerdown',hov);
 $('fig').addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){S.hoverT=null;cursor()}});
 const ro=new ResizeObserver(()=>draw());ro.observe($('fig'));
-const ro2=new ResizeObserver(()=>cfg.st.forEach((s,i)=>drawSpark(i)));ro2.observe($('car'));
-function spHov(e){const el=e.target.closest('.spark');if(!el)return;const i=+el.dataset.i,c=S.sp[i];if(!c)return;const x=e.clientX-el.getBoundingClientRect().left;S.spT[i]=c.t0+(Math.max(c.L,Math.min(c.W-c.R,x))-c.L)/(c.W-c.L-c.R)*(c.t1-c.t0);sparkCursor(i)}
+const ro2=new ResizeObserver(()=>cfg.st.forEach((s,i)=>{drawSpark(i);drawRain(i)}));ro2.observe($('car'));
+function spHov(e){const rn=e.target.closest('.rain');if(rn){rnHov(e,rn);return}const el=e.target.closest('.spark');if(!el)return;const i=+el.dataset.i,c=S.sp[i];if(!c)return;const x=e.clientX-el.getBoundingClientRect().left;S.spT[i]=c.t0+(Math.max(c.L,Math.min(c.W-c.R,x))-c.L)/(c.W-c.L-c.R)*(c.t1-c.t0);sparkCursor(i)}
 $('car').addEventListener('pointermove',spHov);$('car').addEventListener('pointerdown',spHov);
 $('car').addEventListener('pointerout',e=>{const el=e.target.closest('.spark');if(el&&e.pointerType==='mouse'&&!el.contains(e.relatedTarget)){S.spT[+el.dataset.i]=null;sparkCursor(+el.dataset.i)}});
 
