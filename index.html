@@ -271,7 +271,7 @@ main{padding:26px 0 calc(110px + env(safe-area-inset-bottom))}
 </footer>
 
 <style>
-.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:30;display:flex;gap:4px;padding:6px;border-radius:50px;background:#fff;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.18);width:min(400px,calc(100% - 32px))}
+.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:30;display:flex;gap:4px;padding:6px;border-radius:50px;background:#fff;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.18);width:min(300px,calc(100% - 32px))}
 .nav button{flex:1;min-height:52px;border:0;border-radius:50px;background:none;color:var(--gr);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:600;cursor:pointer}
 .nav button .i{color:var(--tq)}
 .nav button[aria-current=page]{background:var(--tq);color:#fff}
@@ -280,47 +280,8 @@ main{padding:26px 0 calc(110px + env(safe-area-inset-bottom))}
 <nav class="nav" aria-label="Secciones">
   <button type="button" id="n-ahora" aria-current="page"><svg class="i"><use href="#i-now"/></svg>Ahora</button>
   <button type="button" id="n-semana"><svg class="i"><use href="#i-week"/></svg>Semana</button>
-  <button type="button" id="n-ajustes"><svg class="i"><use href="#i-gear"/></svg>Ajustes</button>
 </nav>
 
-<style>
-dialog{background:#fff;color:var(--ink);border:0;border-top:4px solid var(--tq);border-radius:var(--r);padding:22px;width:min(560px,calc(100vw - 20px));max-height:min(88vh,760px);overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.3)}
-@media(max-width:600px){dialog{margin:auto auto 0;width:100%;max-width:100%;border-radius:14px 14px 0 0;padding-bottom:calc(22px + env(safe-area-inset-bottom))}}
-dialog::backdrop{background:rgba(0,0,0,.45)}
-dialog h2{margin:0 0 4px;font-size:24px;color:var(--gr);font-weight:600}
-label{display:block;font-size:14px;color:var(--gr);font-weight:600;margin-top:14px}
-input,select{width:100%;min-height:46px;font-size:16px;padding:8px 12px;border-radius:4px;border:1px solid #ced4da;background:#fff;margin-top:5px}
-.row{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:8px}
-.help{font-size:13px;color:var(--mute);margin:8px 0 0}
-.help a{color:var(--tq)}
-.dacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px;justify-content:flex-end}
-.btn{min-height:46px;padding:0 20px;border-radius:4px;border:1px solid var(--line);background:#fff;cursor:pointer;font-weight:600}
-.pri{background:var(--tq);color:#fff;border-color:var(--tq)}
-</style>
-<dialog id="dlg" aria-labelledby="dlgT">
-  <form id="frm" method="dialog">
-    <h2 id="dlgT">Ajustes</h2>
-    <label for="fSrc">Datos</label>
-    <select id="fSrc">
-      <option value="auto">Estaciones municipales (datos reales)</option>
-      <option value="sim">Simulación (datos de ejemplo)</option>
-      <option value="wu">Weather Underground con mi propia clave</option>
-      <option value="ametse">AMETSE Red MeteoSE (pendiente de permiso)</option>
-    </select>
-    <div id="fWu">
-      <label for="fKey">Clave API de Weather Underground</label>
-      <input id="fKey" autocomplete="off" spellcheck="false" placeholder="32 caracteres">
-      <p class="help">La genera el titular de la cuenta de las estaciones en <a href="https://www.wunderground.com/member/api-keys" target="_blank" rel="noopener">wunderground.com/member/api-keys</a>. Solo permite leer datos y se guarda únicamente en este dispositivo.</p>
-      <label for="fEv">Actualizar el directo cada</label>
-      <select id="fEv"><option value="1">1 minuto</option><option value="2">2 minutos</option><option value="5">5 minutos</option><option value="10">10 minutos</option></select>
-    </div>
-    <div id="fSt"></div>
-    <div class="dacts">
-      <button class="btn" type="button" id="fCancel">Cancelar</button>
-      <button class="btn pri" type="submit">Guardar</button>
-    </div>
-  </form>
-</dialog>
 
 <script>
 {
@@ -330,7 +291,6 @@ const DATA_URL='https://raw.githubusercontent.com/igilsalmeron-png/meteo-abrucen
 const COL=['var(--s0)','var(--s1)','var(--s2)'];
 const SHORT=['Plaza','La Vega','Paredes'];
 let cfg={src:'auto',key:'',every:2,st:[{id:'IABRUC5',n:'Plaza de Andalucía'},{id:'IABRUC12',n:'La Vega · Ermita V. del Carmen'},{id:'IABRUC13',n:'Aula de Naturaleza Paredes'}]};
-try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s)cfg={...cfg,...s}}catch(e){}
 const S={cur:[],hr:[[],[],[]],day:[[],[],[]],td:[[],[],[]],sp:[],spT:[],rn:[],rnT:[],off:new Set(),tLive:0,tWeek:0,view:'ahora',sel:0,v:'temp',hoverT:null,ch:null,copied:0};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -759,7 +719,6 @@ $('car').addEventListener('pointerout',e=>{const el=e.target.closest('.spark');i
 /* ---------- navegación y ajustes ---------- */
 function renderAll(){setStatus();renderNow();if(S.view==='semana')renderWeek()}
 function go(v){
-  if(v==='ajustes'){openCfg();return}
   S.view=v;
   ['ahora','semana'].forEach(x=>{$('v-'+x).classList.toggle('on',x===v);if(x===v)$('n-'+x).setAttribute('aria-current','page');else $('n-'+x).removeAttribute('aria-current')});
   $('htitle').textContent=v==='semana'?'El tiempo de la semana en Abrucena':'El tiempo en Abrucena';
@@ -767,25 +726,9 @@ function go(v){
   if(v==='semana'){renderWeek();if(wu()&&cfg.key&&Date.now()-S.tWeek>18e5)load(true)}
   window.scrollTo({top:0});
 }
-$('n-ahora').onclick=()=>go('ahora');$('n-semana').onclick=()=>go('semana');$('n-ajustes').onclick=()=>go('ajustes');
+$('n-ahora').onclick=()=>go('ahora');$('n-semana').onclick=()=>go('semana');
 $('bRef').onclick=()=>load(true);
 $('bInfo').onclick=()=>$('about').scrollIntoView({behavior:'smooth'});
-function openCfg(){
-  $('fSrc').value=cfg.src;$('fKey').value=cfg.key;$('fEv').value=String(cfg.every);$('fWu').style.display=wu()?'':'none';
-  $('fSt').innerHTML=cfg.st.map((s,i)=>`<label for="snm${i}">Estación ${i+1}</label><div class="row"><input id="sid${i}" value="${esc(s.id)}" aria-label="Código de la estación ${i+1}" autocapitalize="characters"><input id="snm${i}" value="${esc(s.n)}"></div>`).join('');
-  try{$('dlg').showModal()}catch(e){$('dlg').setAttribute('open','')}
-}
-$('fSrc').onchange=()=>{$('fWu').style.display=$('fSrc').value==='wu'?'':'none'};
-$('fCancel').onclick=()=>$('dlg').close();
-$('frm').addEventListener('submit',e=>{
-  e.preventDefault();
-  cfg.src=$('fSrc').value;cfg.key=$('fKey').value.trim();cfg.every=+$('fEv').value||2;
-  cfg.st=cfg.st.map((s,i)=>({id:($(`sid${i}`).value.trim().toUpperCase()||s.id),n:($(`snm${i}`).value.trim()||s.id)}));
-  try{localStorage.setItem(LS,JSON.stringify(cfg))}catch(err){}
-  $('dlg').close();
-  S.cur=[];S.hr=[[],[],[]];S.day=[[],[],[]];S.tLive=S.tWeek=0;showErr('');renderAll();load(true);
-});
-
 setInterval(()=>{
   document.querySelectorAll('[data-t]').forEach(el=>{const t=+el.dataset.t;if(t)el.textContent=ago(t)});
   setStatus();
