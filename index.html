@@ -499,17 +499,27 @@ const DEWC='#e4672a';
 function dayPts(i){
   const m0=new Date();m0.setHours(0,0,0,0);
   let p=(S.td[i]||[]).filter(q=>q.t>=m0.getTime()&&num(q.temp)),lab='Hoy';
-  if(p.length<12){p=(S.hr[i]||[]).filter(o=>o.epoch*1000>Date.now()-864e5&&num(o.metric?.tempAvg)).map(o=>({t:o.epoch*1000,temp:o.metric.tempAvg,dew:o.metric?.dewptAvg,hum:o.humidityAvg,rain:o.metric?.precipTotal,rate:o.metric?.precipRate}));lab='Últimas 24 horas'}
+  if(p.length<2){p=(S.hr[i]||[]).filter(o=>o.epoch*1000>Date.now()-864e5&&num(o.metric?.tempAvg)).map(o=>({t:o.epoch*1000,temp:o.metric.tempAvg,dew:o.metric?.dewptAvg,hum:o.humidityAvg,rain:o.metric?.precipTotal,rate:o.metric?.precipRate}));lab='Últimas 24 horas'}
   return{p:p.sort((a,b)=>a.t-b.t),lab};
+}
+/* Máxima y mínima solo del día en curso: se reinician cada día a las 00:00 */
+function todayMM(i){
+  const m0=new Date();m0.setHours(0,0,0,0);const t0=m0.getTime();
+  let p=(S.td[i]||[]).filter(q=>q.t>=t0&&num(q.temp)).map(q=>({t:q.t,v:q.temp}));
+  if(!p.length)p=(S.hr[i]||[]).filter(o=>o.epoch*1000>=t0&&num(o.metric?.tempAvg)).flatMap(o=>[{t:o.epoch*1000,v:num(o.metric.tempHigh)?o.metric.tempHigh:o.metric.tempAvg},{t:o.epoch*1000,v:num(o.metric.tempLow)?o.metric.tempLow:o.metric.tempAvg}]);
+  const c=S.cur[i];if(c&&c.epoch*1000>=t0&&num(c.metric?.temp))p.push({t:c.epoch*1000,v:c.metric.temp});
+  if(!p.length){const d=today(i);return d&&num(d.metric?.tempHigh)?{hi:d.metric.tempHigh,lo:d.metric.tempLow}:null}
+  let H=p[0],L=p[0];p.forEach(q=>{if(q.v>H.v)H=q;if(q.v<L.v)L=q});
+  return{hi:H.v,lo:L.v,tHi:H.t,tLo:L.t};
 }
 function spark(i){
   const {p,lab}=dayPts(i);
-  if(p.length<3)return '';
-  const v=p.map(q=>q.temp),lo=Math.min(...v),hi=Math.max(...v),qL=p[v.indexOf(lo)],qH=p[v.indexOf(hi)];
+  if(p.length<2)return '';
+  const mm=todayMM(i);
   const hasDew=p.some(q=>num(q.dew));
   return `<div class="dhead"><b>${lab}</b><span><i style="background:${COL[i]}"></i>Temperatura</span>${hasDew?`<span><i style="background:${DEWC}"></i>Punto de rocío</span>`:''}</div>
     <div class="spark" id="sp-${i}" data-i="${i}" aria-label="Gráfica de temperatura: toca para ver cada hora"><svg></svg></div>
-    <div class="sl"><span>Mín <b>${fmt(lo)}°</b> a las ${hm(new Date(qL.t))}</span><span>Máx <b>${fmt(hi)}°</b> a las ${hm(new Date(qH.t))}</span></div>
+    ${mm?`<div class="sl"><span>Hoy · mín <b>${fmt(mm.lo)}°</b>${mm.tLo?` a las ${hm(new Date(mm.tLo))}`:''}</span><span>máx <b>${fmt(mm.hi)}°</b>${mm.tHi?` a las ${hm(new Date(mm.tHi))}`:''}</span></div>`:''}
     ${rainBlock(i)}`;
 }
 function drawSpark(i){
@@ -612,12 +622,12 @@ function renderNow(){
     const dc=age<15?'var(--ok)':age<90?'var(--warn)':'var(--bad)';
     const head=`<div><h2>${esc(s.n)}</h2><div class="sub"><span class="dot" style="background:${dc}"></span>${esc(s.id)} · <span data-t="${t}">${t?ago(t):'sin datos'}</span></div></div>`;
     if(o.err||o.off||!num(m.temp))return `<article class="hero" style="--c:${COL[i]}" id="st-${i}"><div class="hh">${head}</div><div class="off">${o.err?esc(o.err):o.off?'La estación no está enviando datos ahora mismo.':'Cargando…'}</div></article>`;
-    const d=today(i),sk=sky(o),feel=m.temp<=10&&num(m.windChill)?m.windChill:m.temp>=26&&num(m.heatIndex)?m.heatIndex:num(m.windChill)&&m.windChill<m.temp?m.windChill:num(m.heatIndex)&&m.heatIndex>m.temp?m.heatIndex:m.temp;
+    const d=todayMM(i),sk=sky(o),feel=m.temp<=10&&num(m.windChill)?m.windChill:m.temp>=26&&num(m.heatIndex)?m.heatIndex:num(m.windChill)&&m.windChill<m.temp?m.windChill:num(m.heatIndex)&&m.heatIndex>m.temp?m.heatIndex:m.temp;
     const ts=[['drop','Humedad',fmt(o.humidity,0),'%'],['dew','Rocío',fmt(m.dewpt),'°C'],['wind','Viento',fmt(m.windSpeed,0),'km/h'],['gust','Racha',fmt(m.windGust,0),'km/h'],['compass','Dirección',dirTxt(o.winddir),''],['gauge','Presión',fmt(m.pressure,0),'hPa'],['rain','Lluvia hoy',fmt(m.precipTotal),'l/m²'],['umb','Intensidad',fmt(m.precipRate),'l/m²/h'],['sun','Radiación',fmt(o.solarRadiation,0),'W/m²'],['uv','Índice UV',fmt(o.uv),'']].filter(x=>x[2]!=='—');
     return `<article class="hero" style="--c:${COL[i]}" id="st-${i}">
       <div class="hh">${head}${skySVG(sk.k)}</div>
       <div class="now"><div class="big">${fmt(m.temp)}<sup>°C</sup></div>
-        <div class="cond"><b>${sk.t}</b>${[d?`Máx ${fmt(d.metric?.tempHigh)}° · Mín ${fmt(d.metric?.tempLow)}°`:'',`Sensación térmica ${fmt(feel)}°`].filter(Boolean).join('<br>')}</div></div>
+        <div class="cond"><b>${sk.t}</b>${[d?`Máx ${fmt(d.hi)}° · Mín ${fmt(d.lo)}°`:'',`Sensación térmica ${fmt(feel)}°`].filter(Boolean).join('<br>')}</div></div>
       ${spark(i)}
       <div class="tiles">${ts.map(x=>tile(...x)).join('')}</div></article>`;
   }).join('');
@@ -714,11 +724,11 @@ function renderDays(){
   const by={};S.day.forEach((a,i)=>(a||[]).forEach(o=>{const k=String(o.obsTimeLocal||'').slice(0,10);if(k)(by[k]=by[k]||[])[i]=o}));
   const keys=Object.keys(by).sort().reverse().slice(0,7);
   if(!keys.length){$('days').innerHTML=`<div class="day">${S.tWeek?'Sin resumen diario disponible.':'Cargando…'}</div>`;return}
-  const all=keys.flatMap(k=>(by[k]||[]).flatMap(o=>[o?.metric?.tempHigh,o?.metric?.tempLow])).filter(num),lo=Math.min(...all),hi=Math.max(...all),sp=hi-lo||1;
+  const all=keys.flatMap(k=>(by[k]||[]).flatMap(o=>[o?.metric?.tempHigh,o?.metric?.tempLow])).concat(cfg.st.flatMap((s,i)=>{const t=todayMM(i);return t?[t.hi,t.lo]:[]})).filter(num),lo=Math.min(...all),hi=Math.max(...all),sp=hi-lo||1;
   const tk=ymd(new Date());
   $('days').innerHTML=keys.map(k=>{const d=new Date(k+'T12:00:00'),lab=d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});
-    return `<div class="day"><h3>${k===tk?'Hoy, '+lab:lab[0].toUpperCase()+lab.slice(1)}</h3>`+cfg.st.map((s,i)=>{const o=by[k][i],m=o?.metric||{};
-      if(!o||!num(m.tempHigh))return `<div class="dr" style="--c:${COL[i]}"><span><i></i>${esc(SHORT[i]||s.n)}</span><span class="lo">—</span><span></span><span></span><span></span></div>`;
+    return `<div class="day"><h3>${k===tk?'Hoy, '+lab:lab[0].toUpperCase()+lab.slice(1)}</h3>`+cfg.st.map((s,i)=>{const o=by[k][i],hm2=k===tk?todayMM(i):null,m=hm2?{...(o?.metric||{}),tempHigh:hm2.hi,tempLow:hm2.lo}:(o?.metric||{});
+      if(!num(m.tempHigh))return `<div class="dr" style="--c:${COL[i]}"><span><i></i>${esc(SHORT[i]||s.n)}</span><span class="lo">—</span><span></span><span></span><span></span></div>`;
       const a=(m.tempLow-lo)/sp*100,b=(m.tempHigh-lo)/sp*100;
       return `<div class="dr" style="--c:${COL[i]}"><span><i></i>${esc(SHORT[i]||s.n)}</span><span class="lo">${fmt(m.tempLow)}°</span><span class="rng"><i style="left:${a.toFixed(1)}%;width:${Math.max(2,b-a).toFixed(1)}%"></i></span><span class="hi">${fmt(m.tempHigh)}°</span><span class="rn">${num(m.precipTotal)&&m.precipTotal>0?fmt(m.precipTotal)+' l/m²':'—'}</span></div>`}).join('')+'</div>'}).join('');
 }
