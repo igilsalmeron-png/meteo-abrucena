@@ -403,7 +403,8 @@ async function loadAuto(){
   S.cur=cfg.st.map(s=>j.current?.[s.id]||{off:1});
   S.hr=cfg.st.map(s=>j.hourly?.[s.id]||[]);
   S.day=cfg.st.map(s=>j.daily?.[s.id]||[]);
-  S.tLive=S.tWeek=Date.now();showErr('');renderAll();
+  const tarde=Date.now()-S.copied>25*6e4;
+  S.tLive=S.tWeek=Date.now();showErr(tarde?`Los últimos datos recibidos son de ${ago(S.copied)}. Se actualizarán en breve.`:'');renderAll();
 }
 
 /* ---------- Weather Underground ---------- */
