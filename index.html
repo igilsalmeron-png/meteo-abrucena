@@ -143,7 +143,7 @@ main{padding:26px 0 calc(110px + env(safe-area-inset-bottom))}
 .dhead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:14px 0 4px;font-size:12px;color:var(--gr);font-weight:600}
 .dhead b{color:var(--ink);font-size:14px;margin-right:auto}
 .dhead span{display:inline-flex;align-items:center;gap:6px}.dhead i{width:14px;height:3px;border-radius:2px}
-.spark{height:190px;margin:0 -6px 4px -10px;position:relative;touch-action:pan-y;cursor:crosshair}.spark svg{position:absolute;inset:0;width:100%;height:100%}
+.spark{height:210px;margin:0 -6px 4px -10px;position:relative;touch-action:pan-y;cursor:crosshair}.spark svg{position:absolute;inset:0;width:100%;height:100%}
 .spark text{fill:#6c7175;font-size:11px;font-family:Montserrat,system-ui,sans-serif}.spark text.tt{fill:#fff;font-size:12px}
 .sl{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mute)}
 .sl b{color:var(--ink);font-weight:700}
@@ -540,12 +540,15 @@ function sparkCursor(i){
   if(num(q.hum))lines.push(['#7a8085',`Humedad: ${fmt(q.hum,0)} %`]);
   const bw=Math.min(c.W-c.L-4,Math.max(...lines.map(l=>l[1].length))*6.6+30),bh=lines.length*18+10;
   let bx=x+12;if(bx+bw>c.W-c.R)bx=x-12-bw;if(bx<c.L+2)bx=c.L+2;
-  const yT=c.sy(q.temp),by=yT<c.T+bh+14?c.H-c.B-bh-4:c.T+2;
-  let h=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${c.T}" y2="${c.H-c.B}" stroke="#8a8f93"/>`;
-  h+=`<circle cx="${x.toFixed(1)}" cy="${c.sy(q.temp).toFixed(1)}" r="4.5" fill="${COL[i]}" stroke="#fff" stroke-width="2"/>`;
-  if(c.hasDew&&num(q.dew))h+=`<circle cx="${x.toFixed(1)}" cy="${c.sy(q.dew).toFixed(1)}" r="4" fill="${DEWC}" stroke="#fff" stroke-width="2"/>`;
-  h+=`<rect x="${bx.toFixed(1)}" y="${by}" width="${bw.toFixed(1)}" height="${bh}" rx="4" fill="#3d3d3d" fill-opacity=".94"/>`;
-  lines.forEach((l,k)=>{const ty=by+20+k*18;if(l[0])h+=`<rect x="${(bx+10).toFixed(1)}" y="${ty-10}" width="4" height="12" fill="${l[0]}"/>`;h+=`<text x="${(bx+(l[0]?20:10)).toFixed(1)}" y="${ty}" class="tt"${l[0]?'':' font-weight="700"'}>${esc(l[1])}</text>`});
+  const ys=[c.sy(q.temp)];if(c.hasDew&&num(q.dew))ys.push(c.sy(q.dew));
+  const y0=Math.min(...ys),y1=Math.max(...ys),cubre=bx<=x+6&&x-6<=bx+bw;
+  let by=c.T+2;
+  if(cubre){if(c.T+2+bh<=y0-8)by=c.T+2;else if(y1+8+bh<=c.H-c.B)by=y1+8;else if(y0-c.T>c.H-c.B-y1)by=Math.max(c.T,y0-8-bh);else by=Math.min(c.H-c.B-bh,y1+8)}
+  let h=`<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh}" rx="4" fill="#3d3d3d" fill-opacity=".9"/>`;
+  lines.forEach((l,k)=>{const ty=by+20+k*18;if(l[0])h+=`<rect x="${(bx+10).toFixed(1)}" y="${(ty-10).toFixed(1)}" width="4" height="12" fill="${l[0]}"/>`;h+=`<text x="${(bx+(l[0]?20:10)).toFixed(1)}" y="${ty.toFixed(1)}" class="tt"${l[0]?'':' font-weight="700"'}>${esc(l[1])}</text>`});
+  h+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${c.T}" y2="${c.H-c.B}" stroke="#8a8f93"/>`;
+  h+=`<circle cx="${x.toFixed(1)}" cy="${c.sy(q.temp).toFixed(1)}" r="5" fill="${COL[i]}" stroke="#fff" stroke-width="2"/>`;
+  if(c.hasDew&&num(q.dew))h+=`<circle cx="${x.toFixed(1)}" cy="${c.sy(q.dew).toFixed(1)}" r="4.5" fill="${DEWC}" stroke="#fff" stroke-width="2"/>`;
   g.innerHTML=h;
 }
 function tile(ic,l,v,u){return `<div class="tile"><span><svg class="i"><use href="#i-${ic}"/></svg>${l}</span><b>${v}${u?`<small>${u}</small>`:''}</b></div>`}
